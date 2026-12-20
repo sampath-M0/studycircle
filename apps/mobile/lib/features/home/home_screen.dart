@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../groups/group_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -29,16 +30,31 @@ class _HomeScreenState extends State<HomeScreen> {
     return List<Map<String, dynamic>>.from(rows);
   }
 
-  Future<void> _createGroup() async {
+  void _reload() {
+    setState(() {
+      _groups = _load();
+    });
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<String?> _askText({
+    required String title,
+    required String label,
+    required String action,
+  }) {
     final controller = TextEditingController();
-    final name = await showDialog<String>(
+    return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Create a group'),
+        title: Text(title),
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Group name'),
+          decoration: InputDecoration(labelText: label),
         ),
         actions: [
           TextButton(
@@ -47,28 +63,69 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: const Text('Create'),
+            child: Text(action),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _createGroup() async {
+    final name = await _askText(
+        title: 'Create a group', label: 'Group name', action: 'Create');
     if (name == null || name.length < 2) return;
     try {
       // The education level is fixed for now; a full form comes later.
       await _sb.rpc('create_group',
           params: {'p_name': name, 'p_education_level': 'engineering'});
-      if (mounted) {
-        setState(() {
-          _groups = _load();
-        });
-      }
+      if (mounted) _reload();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not create the group: $e')),
-        );
-      }
+      _snack('Could not create the group: $e');
     }
+  }
+
+  Future<void> _joinGroup() async {
+    final code = await _askText(
+        title: 'Join with a code', label: 'Invite code', action: 'Join');
+    if (code == null || code.isEmpty) return;
+    try {
+      await _sb.rpc('join_group', params: {'p_token': code});
+      if (mounted) _reload();
+      _snack('You joined the group.');
+    } on PostgrestException catch (e) {
+      _snack(e.message.contains('invalid or expired')
+          ? 'That invite is not valid or has expired.'
+          : 'Could not join: ${e.message}');
+    } catch (e) {
+      _snack('Could not join: $e');
+    }
+  }
+
+  void _showCreateOrJoin() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('Create a group'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _createGroup();
+              },
+            ),
+            ListTile(
+              title: const Text('Join with a code'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _joinGroup();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -113,7 +170,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     if (groups.isEmpty) {
                       return const Center(
                         child: Text(
-                          'No groups yet. Create your first one.',
+                          'No groups yet. Create one or join with a code.',
                           style: TextStyle(color: AppColors.muted),
                         ),
                       );
@@ -121,8 +178,20 @@ class _HomeScreenState extends State<HomeScreen> {
                     return ListView.separated(
                       itemCount: groups.length,
                       separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (_, i) =>
-                          _GroupCard(name: groups[i]['name'] as String),
+                      itemBuilder: (_, i) {
+                        final g = groups[i];
+                        return _GroupCard(
+                          name: g['name'] as String,
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => GroupScreen(
+                                groupId: g['id'] as String,
+                                groupName: g['name'] as String,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     );
                   },
                 ),
@@ -132,8 +201,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 width: double.infinity,
                 height: 48,
                 child: FilledButton(
-                  onPressed: _createGroup,
-                  child: const Text('Create a group'),
+                  onPressed: _showCreateOrJoin,
+                  child: const Text('Create or join a group'),
                 ),
               ),
             ],
@@ -156,46 +225,54 @@ String _initials(String name) {
 }
 
 class _GroupCard extends StatelessWidget {
-  const _GroupCard({required this.name});
+  const _GroupCard({required this.name, required this.onTap});
 
   final String name;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        side: const BorderSide(color: AppColors.border),
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.accentTint,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              _initials(name),
-              style: const TextStyle(
-                  color: AppColors.accentDark, fontWeight: FontWeight.w700),
-            ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.accentTint,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _initials(name),
+                  style: const TextStyle(
+                      color: AppColors.accentDark,
+                      fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  name,
+                  style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.ink),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              name,
-              style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.ink),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
