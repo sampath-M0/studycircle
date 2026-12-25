@@ -160,6 +160,7 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
               MaterialPageRoute<void>(
                 builder: (_) => SubjectScreen(
                   groupId: widget.groupId,
+                  groupName: widget.groupName,
                   subjectId: s['id'] as String,
                   subjectName: s['name'] as String,
                   unitLabel: d.labels['unit'] ?? 'Unit',

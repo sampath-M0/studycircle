@@ -38,10 +38,17 @@ class ShareScreen extends StatefulWidget {
     super.key,
     required this.groupId,
     required this.groupName,
+    this.initialSubjectId,
+    this.initialUnitId,
+    this.initialTopicId,
   });
 
   final String groupId;
   final String groupName;
+  // Used when sharing straight from a topic page: the place is already chosen.
+  final String? initialSubjectId;
+  final String? initialUnitId;
+  final String? initialTopicId;
 
   @override
   State<ShareScreen> createState() => _ShareScreenState();
@@ -64,6 +71,9 @@ class _ShareScreenState extends State<ShareScreen> {
   @override
   void initState() {
     super.initState();
+    _subjectId = widget.initialSubjectId;
+    _unitId = widget.initialUnitId;
+    _topicId = widget.initialTopicId;
     _tree = _load();
   }
 

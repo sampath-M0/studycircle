@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../groups/group_screen.dart';
+import '../library/pick_group_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -101,6 +102,13 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _shareSomething() async {
+    final shared = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => const PickGroupScreen()),
+    );
+    if (shared == true) _snack('Shared with the group.');
+  }
+
   void _showCreateOrJoin() {
     showModalBottomSheet<void>(
       context: context,
@@ -120,6 +128,13 @@ class _HomeScreenState extends State<HomeScreen> {
               onTap: () {
                 Navigator.pop(ctx);
                 _joinGroup();
+              },
+            ),
+            ListTile(
+              title: const Text('Share something'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _shareSomething();
               },
             ),
           ],

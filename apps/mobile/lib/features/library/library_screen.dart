@@ -143,10 +143,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
       var url = item.url;
       final path = item.assetPath;
       if (path != null) {
-        // Files live in a private locker: ask for a link that works for an hour.
+        // Files live in a private locker. The link works for 5 minutes only,
+        // so someone removed from the group cannot keep using an old link.
         url = await _sb.storage
             .from('group-resources')
-            .createSignedUrl(path, 3600);
+            .createSignedUrl(path, 300);
       }
       if (url == null) return;
       final ok = await launchUrl(Uri.parse(url),

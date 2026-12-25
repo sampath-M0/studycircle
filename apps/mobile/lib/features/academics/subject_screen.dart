@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/ask_text.dart';
+import 'topic_screen.dart';
 
 class _SubjectData {
   const _SubjectData({required this.units, required this.topicsByUnit});
@@ -15,6 +16,7 @@ class SubjectScreen extends StatefulWidget {
   const SubjectScreen({
     super.key,
     required this.groupId,
+    required this.groupName,
     required this.subjectId,
     required this.subjectName,
     required this.unitLabel,
@@ -23,6 +25,7 @@ class SubjectScreen extends StatefulWidget {
   });
 
   final String groupId;
+  final String groupName;
   final String subjectId;
   final String subjectName;
   final String unitLabel;
@@ -147,7 +150,23 @@ class _SubjectScreenState extends State<SubjectScreen> {
             style: const TextStyle(color: AppColors.muted),
           ),
           children: [
-            for (final t in topics) ListTile(title: Text(t['title'] as String)),
+            for (final t in topics)
+              ListTile(
+                title: Text(t['title'] as String),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => TopicScreen(
+                      groupId: widget.groupId,
+                      groupName: widget.groupName,
+                      subjectId: widget.subjectId,
+                      unitId: id,
+                      topicId: t['id'] as String,
+                      topicTitle: t['title'] as String,
+                    ),
+                  ),
+                ),
+              ),
             if (widget.canEdit)
               Align(
                 alignment: Alignment.centerLeft,
