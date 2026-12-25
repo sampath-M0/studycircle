@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../academics/academics_screen.dart';
+import '../chat/chat_screen.dart';
 import '../library/library_screen.dart';
 
 class _GroupInfo {
@@ -157,6 +158,20 @@ class _GroupScreenState extends State<GroupScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48)),
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ChatScreen(
+                        groupId: widget.groupId,
+                        groupName: widget.groupName,
+                      ),
+                    ),
+                  ),
+                  child: const Text('Chat'),
+                ),
+                const SizedBox(height: 12),
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
                       minimumSize: const Size.fromHeight(48)),
