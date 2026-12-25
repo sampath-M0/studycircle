@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../academics/academics_screen.dart';
 
 class _GroupInfo {
   const _GroupInfo({required this.memberCount, required this.myRole});
@@ -155,6 +156,21 @@ class _GroupScreenState extends State<GroupScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48)),
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => AcademicsScreen(
+                        groupId: widget.groupId,
+                        groupName: widget.groupName,
+                        canEdit: info.canInvite,
+                      ),
+                    ),
+                  ),
+                  child: const Text('Academics'),
+                ),
+                const SizedBox(height: 12),
                 if (info.canInvite)
                   FilledButton(
                     style: FilledButton.styleFrom(
