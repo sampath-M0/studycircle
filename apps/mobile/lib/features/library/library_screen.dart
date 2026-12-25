@@ -3,7 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_colors.dart';
-import 'share_link_screen.dart';
+import 'share_screen.dart';
 
 class _Item {
   const _Item({
@@ -11,12 +11,14 @@ class _Item {
     required this.type,
     required this.url,
     required this.path,
+    required this.assetPath,
   });
 
   final String title;
   final String type;
   final String? url;
   final String? path;
+  final String? assetPath; // file in the private locker, if any
 }
 
 class LibraryScreen extends StatefulWidget {
@@ -49,6 +51,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
         .select('id, title, resource_type, source_url, deleted_at')
         .eq('group_id', widget.groupId)
         .order('created_at', ascending: false);
+    final assets = await _sb
+        .from('resource_assets')
+        .select('resource_id, storage_path')
+        .eq('group_id', widget.groupId);
     final placements = await _sb
         .from('resource_placements')
         .select('resource_id, subject_id, unit_id, topic_id')
@@ -91,6 +97,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
       return null;
     }
 
+    final assetByResource = <String, String>{};
+    for (final a in assets) {
+      assetByResource.putIfAbsent(
+          a['resource_id'] as String, () => a['storage_path'] as String);
+    }
     final pathByResource = <String, String?>{};
     for (final p in placements) {
       pathByResource.putIfAbsent(p['resource_id'] as String, () => pathFor(p));
@@ -104,6 +115,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             type: r['resource_type'] as String,
             url: r['source_url'] as String?,
             path: pathByResource[r['id'] as String],
+            assetPath: assetByResource[r['id'] as String],
           ),
     ];
   }
@@ -117,7 +129,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<void> _share() async {
     final shared = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (_) => ShareLinkScreen(
+        builder: (_) => ShareScreen(
           groupId: widget.groupId,
           groupName: widget.groupName,
         ),
@@ -126,19 +138,47 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (shared == true && mounted) _reload();
   }
 
-  Future<void> _open(String? url) async {
-    if (url == null) return;
-    final ok = await launchUrl(Uri.parse(url),
-        mode: LaunchMode.externalApplication);
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open the link.')),
-      );
+  Future<void> _open(_Item item) async {
+    try {
+      var url = item.url;
+      final path = item.assetPath;
+      if (path != null) {
+        // Files live in a private locker: ask for a link that works for an hour.
+        url = await _sb.storage
+            .from('group-resources')
+            .createSignedUrl(path, 3600);
+      }
+      if (url == null) return;
+      final ok = await launchUrl(Uri.parse(url),
+          mode: LaunchMode.externalApplication);
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open it.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not open it: $e')),
+        );
+      }
     }
   }
 
-  String _typeLabel(String type) =>
-      type.isEmpty ? '' : type[0].toUpperCase() + type.substring(1);
+  String _typeLabel(String type) {
+    switch (type) {
+      case 'pdf':
+        return 'PDF';
+      case 'image':
+        return 'Photo';
+      case 'video':
+        return 'Video';
+      case 'link':
+        return 'Link';
+      default:
+        return type.isEmpty ? '' : type[0].toUpperCase() + type.substring(1);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +206,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   final items = snap.data!;
                   if (items.isEmpty) {
                     return const Center(
-                      child: Text('Nothing shared yet. Share the first link.',
+                      child: Text('Nothing shared yet. Share the first one.',
                           style: TextStyle(color: AppColors.muted)),
                     );
                   }
@@ -183,7 +223,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         ),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(16),
-                          onTap: () => _open(item.url),
+                          onTap: () => _open(item),
                           child: Padding(
                             padding: const EdgeInsets.all(16),
                             child: Column(
@@ -218,7 +258,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               height: 48,
               child: FilledButton(
                 onPressed: _share,
-                child: const Text('Share a link'),
+                child: const Text('Share something'),
               ),
             ),
           ],

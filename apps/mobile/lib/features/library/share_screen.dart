@@ -1,8 +1,19 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/link_utils.dart';
+
+const _maxFileBytes = 25 * 1024 * 1024; // same cap as the storage bucket
+
+const _mimeByExtension = {
+  'pdf': 'application/pdf',
+  'jpg': 'image/jpeg',
+  'jpeg': 'image/jpeg',
+  'png': 'image/png',
+  'webp': 'image/webp',
+};
 
 class _Tree {
   const _Tree({
@@ -22,8 +33,8 @@ class _Tree {
   final List<Map<String, dynamic>> topics;
 }
 
-class ShareLinkScreen extends StatefulWidget {
-  const ShareLinkScreen({
+class ShareScreen extends StatefulWidget {
+  const ShareScreen({
     super.key,
     required this.groupId,
     required this.groupName,
@@ -33,14 +44,17 @@ class ShareLinkScreen extends StatefulWidget {
   final String groupName;
 
   @override
-  State<ShareLinkScreen> createState() => _ShareLinkScreenState();
+  State<ShareScreen> createState() => _ShareScreenState();
 }
 
-class _ShareLinkScreenState extends State<ShareLinkScreen> {
+class _ShareScreenState extends State<ShareScreen> {
   final _sb = Supabase.instance.client;
   final _url = TextEditingController();
   final _title = TextEditingController();
   late Future<_Tree> _tree;
+  String _mode = 'link';
+  PlatformFile? _picked;
+  int _pickedSize = 0;
   String? _subjectId;
   String? _unitId;
   String? _topicId;
@@ -99,7 +113,44 @@ class _ShareLinkScreenState extends State<ShareLinkScreen> {
     );
   }
 
-  Future<void> _share() async {
+  Future<void> _pickFile() async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+    );
+    if (files.isEmpty) return; // cancelled
+    final file = files.first;
+    final size = (await file.length()) ?? 0;
+    if (!mounted) return;
+    if (size > _maxFileBytes) {
+      setState(() => _error = 'That file is bigger than 25 MB.');
+      return;
+    }
+    setState(() {
+      _picked = file;
+      _pickedSize = size;
+      _error = null;
+    });
+  }
+
+  // Puts the new resource on the chosen subject, unit or topic (if any).
+  Future<void> _place(String resourceId) async {
+    final Map<String, String?>? placement = _topicId != null
+        ? {'topic_id': _topicId}
+        : _unitId != null
+            ? {'unit_id': _unitId}
+            : _subjectId != null
+                ? {'subject_id': _subjectId}
+                : null;
+    if (placement == null) return;
+    await _sb.from('resource_placements').insert({
+      'group_id': widget.groupId,
+      'resource_id': resourceId,
+      ...placement,
+    });
+  }
+
+  Future<void> _shareLink() async {
     final link = parseLink(_url.text);
     if (link == null) {
       setState(() => _error = 'Enter a valid web address, like youtube.com/...');
@@ -107,38 +158,93 @@ class _ShareLinkScreenState extends State<ShareLinkScreen> {
     }
     final typed = _title.text.trim();
     final fallback = link.url.length > 200 ? link.url.substring(0, 200) : link.url;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+    final row = await _sb
+        .from('resources')
+        .insert({
+          'group_id': widget.groupId,
+          'created_by': _sb.auth.currentUser?.id,
+          'resource_type': link.type,
+          'title': typed.isEmpty ? fallback : typed,
+          'source_url': link.url,
+          'normalized_url': link.normalized,
+          'provider': link.provider,
+          'provider_id': link.providerId,
+        })
+        .select('id')
+        .single();
+    await _place(row['id'] as String);
+  }
+
+  Future<void> _shareFile() async {
+    final file = _picked;
+    if (file == null) {
+      setState(() => _error = 'Choose a PDF or photo first.');
+      return;
+    }
+    final ext = file.name.contains('.') ? file.name.split('.').last.toLowerCase() : '';
+    final mime = _mimeByExtension[ext];
+    if (mime == null) {
+      setState(() => _error = 'Only PDF, JPG, PNG and WebP files are allowed.');
+      return;
+    }
+    final typed = _title.text.trim();
+    final name = file.name.length > 200 ? file.name.substring(0, 200) : file.name;
+    String? resourceId;
     try {
+      final bytes = await file.readAsBytes();
+      // 1) the resource row first: the storage rule checks it exists
       final row = await _sb
           .from('resources')
           .insert({
             'group_id': widget.groupId,
             'created_by': _sb.auth.currentUser?.id,
-            'resource_type': link.type,
-            'title': typed.isEmpty ? fallback : typed,
-            'source_url': link.url,
-            'normalized_url': link.normalized,
-            'provider': link.provider,
-            'provider_id': link.providerId,
+            'resource_type': ext == 'pdf' ? 'pdf' : 'image',
+            'title': typed.isEmpty ? name : typed,
           })
           .select('id')
           .single();
-      final Map<String, String?>? placement = _topicId != null
-          ? {'topic_id': _topicId}
-          : _unitId != null
-              ? {'unit_id': _unitId}
-              : _subjectId != null
-                  ? {'subject_id': _subjectId}
-                  : null;
-      if (placement != null) {
-        await _sb.from('resource_placements').insert({
-          'group_id': widget.groupId,
-          'resource_id': row['id'],
-          ...placement,
-        });
+      resourceId = row['id'] as String;
+      // 2) the file goes in the private locker: group / resource / filename
+      final safe = file.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+      final path = '${widget.groupId}/$resourceId/$safe';
+      await _sb.storage.from('group-resources').uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(contentType: mime),
+          );
+      // 3) remember where the file is
+      await _sb.from('resource_assets').insert({
+        'group_id': widget.groupId,
+        'resource_id': resourceId,
+        'storage_path': path,
+        'mime_type': mime,
+        'size_bytes': bytes.length,
+      });
+      await _place(resourceId);
+    } catch (_) {
+      // Do not leave an empty resource behind when the upload fails.
+      if (resourceId != null) {
+        try {
+          await _sb
+              .from('resources')
+              .update({'deleted_at': DateTime.now().toUtc().toIso8601String()})
+              .eq('id', resourceId);
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _share() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (_mode == 'link') {
+        await _shareLink();
+      } else {
+        await _shareFile();
       }
       if (mounted) Navigator.pop(context, true);
     } on PostgrestException catch (e) {
@@ -147,6 +253,8 @@ class _ShareLinkScreenState extends State<ShareLinkScreen> {
             ? 'This link was already shared in this group.'
             : 'Could not share: ${e.message}');
       }
+    } on StorageException catch (e) {
+      if (mounted) setState(() => _error = 'Upload failed: ${e.message}');
     } catch (e) {
       if (mounted) setState(() => _error = 'Could not share: $e');
     } finally {
@@ -258,6 +366,38 @@ class _ShareLinkScreenState extends State<ShareLinkScreen> {
     ];
   }
 
+  Widget _sourceFields() {
+    if (_mode == 'link') {
+      return TextField(
+        controller: _url,
+        keyboardType: TextInputType.url,
+        decoration: const InputDecoration(
+          labelText: 'Link (YouTube or any website)',
+          border: OutlineInputBorder(),
+        ),
+      );
+    }
+    final file = _picked;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          onPressed: _busy ? null : _pickFile,
+          child: Text(file == null ? 'Choose a PDF or photo' : 'Choose a different file'),
+        ),
+        if (file != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              '${file.name} · ${(_pickedSize / (1024 * 1024)).toStringAsFixed(1)} MB',
+              style: const TextStyle(color: AppColors.muted),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -279,14 +419,22 @@ class _ShareLinkScreenState extends State<ShareLinkScreen> {
           return ListView(
             padding: const EdgeInsets.all(20),
             children: [
-              TextField(
-                controller: _url,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                  labelText: 'Link (YouTube or any website)',
-                  border: OutlineInputBorder(),
-                ),
+              SegmentedButton<String>(
+                segments: const <ButtonSegment<String>>[
+                  ButtonSegment<String>(value: 'link', label: Text('Link')),
+                  ButtonSegment<String>(
+                      value: 'file', label: Text('PDF or photo')),
+                ],
+                selected: {_mode},
+                onSelectionChanged: (s) {
+                  setState(() {
+                    _mode = s.first;
+                    _error = null;
+                  });
+                },
               ),
+              const SizedBox(height: 16),
+              _sourceFields(),
               const SizedBox(height: 12),
               TextField(
                 controller: _title,
