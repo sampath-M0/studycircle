@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/link_utils.dart';
+import '../../core/widgets/app_widgets.dart';
 
 const _maxFileBytes = 25 * 1024 * 1024; // same cap as the storage bucket
 
@@ -15,22 +16,30 @@ const _mimeByExtension = {
   'webp': 'image/webp',
 };
 
+class _InputError implements Exception {
+  _InputError(this.message);
+
+  final String message;
+}
+
 class _Tree {
   const _Tree({
     required this.usesPeriods,
     required this.labels,
-    required this.periodTitles,
+    required this.periods,
     required this.subjects,
     required this.units,
     required this.topics,
+    required this.members,
   });
 
   final bool usesPeriods;
   final Map<String, String> labels;
-  final Map<String, String> periodTitles;
+  final List<Map<String, dynamic>> periods;
   final List<Map<String, dynamic>> subjects;
   final List<Map<String, dynamic>> units;
   final List<Map<String, dynamic>> topics;
+  final int members;
 }
 
 class ShareScreen extends StatefulWidget {
@@ -58,8 +67,9 @@ class _ShareScreenState extends State<ShareScreen> {
   final _sb = Supabase.instance.client;
   final _url = TextEditingController();
   final _title = TextEditingController();
+  final _body = TextEditingController();
   late Future<_Tree> _tree;
-  String _mode = 'link';
+  String _mode = 'link'; // link, pdf, photo, note
   PlatformFile? _picked;
   int _pickedSize = 0;
   String? _subjectId;
@@ -81,52 +91,61 @@ class _ShareScreenState extends State<ShareScreen> {
   void dispose() {
     _url.dispose();
     _title.dispose();
+    _body.dispose();
     super.dispose();
   }
 
   Future<_Tree> _load() async {
+    final gid = widget.groupId;
     final profile = await _sb
         .from('group_academic_profiles')
         .select('uses_periods, label_config')
-        .eq('group_id', widget.groupId)
+        .eq('group_id', gid)
         .single();
     final labels = Map<String, dynamic>.from(profile['label_config'] as Map)
         .map((k, v) => MapEntry(k, v.toString()));
     final periods = await _sb
         .from('academic_periods')
         .select('id, title')
-        .eq('group_id', widget.groupId);
+        .eq('group_id', gid)
+        .order('sequence_no')
+        .order('created_at');
     final subjects = await _sb
         .from('subjects')
         .select('id, period_id, name')
-        .eq('group_id', widget.groupId)
+        .eq('group_id', gid)
         .order('name');
     final units = await _sb
         .from('units')
         .select('id, subject_id, unit_number, title')
-        .eq('group_id', widget.groupId)
+        .eq('group_id', gid)
         .order('unit_number');
     final topics = await _sb
         .from('topics')
         .select('id, unit_id, title')
-        .eq('group_id', widget.groupId)
+        .eq('group_id', gid)
         .order('title');
+    final members = await _sb
+        .from('group_members')
+        .select('user_id, status')
+        .eq('group_id', gid);
     return _Tree(
       usesPeriods: profile['uses_periods'] as bool,
       labels: labels,
-      periodTitles: {
-        for (final p in periods) p['id'] as String: p['title'] as String,
-      },
+      periods: List<Map<String, dynamic>>.from(periods),
       subjects: List<Map<String, dynamic>>.from(subjects),
       units: List<Map<String, dynamic>>.from(units),
       topics: List<Map<String, dynamic>>.from(topics),
+      members: members.where((m) => m['status'] == 'active').length,
     );
   }
 
   Future<void> _pickFile() async {
+    final photo = _mode == 'photo';
     final files = await FilePicker.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+      allowedExtensions:
+          photo ? const ['jpg', 'jpeg', 'png', 'webp'] : const ['pdf'],
     );
     if (files.isEmpty) return; // cancelled
     final file = files.first;
@@ -141,6 +160,102 @@ class _ShareScreenState extends State<ShareScreen> {
       _pickedSize = size;
       _error = null;
     });
+  }
+
+  Future<String> _createResource(Map<String, dynamic> fields) async {
+    final row = await _sb
+        .from('resources')
+        .insert({
+          'group_id': widget.groupId,
+          'created_by': _sb.auth.currentUser?.id,
+          ...fields,
+        })
+        .select('id')
+        .single();
+    return row['id'] as String;
+  }
+
+  Future<String> _shareLink() async {
+    final link = parseLink(_url.text);
+    if (link == null) {
+      throw _InputError('Enter a valid web address, like youtube.com/...');
+    }
+    final typed = _title.text.trim();
+    final fallback = link.url.length > 200 ? link.url.substring(0, 200) : link.url;
+    return _createResource({
+      'resource_type': link.type,
+      'title': typed.isEmpty ? fallback : typed,
+      'source_url': link.url,
+      'normalized_url': link.normalized,
+      'provider': link.provider,
+      'provider_id': link.providerId,
+    });
+  }
+
+  Future<String> _shareNote() async {
+    final title = _title.text.trim();
+    final text = _body.text.trim();
+    if (title.isEmpty || text.isEmpty) {
+      throw _InputError('Give the note a title and some text.');
+    }
+    return _createResource({
+      'resource_type': 'note',
+      'title': title.length > 200 ? title.substring(0, 200) : title,
+      'body': text,
+    });
+  }
+
+  Future<String> _shareFile() async {
+    final file = _picked;
+    if (file == null) {
+      throw _InputError(
+          _mode == 'photo' ? 'Choose a photo first.' : 'Choose a PDF first.');
+    }
+    final ext =
+        file.name.contains('.') ? file.name.split('.').last.toLowerCase() : '';
+    final mime = _mimeByExtension[ext];
+    if (mime == null) {
+      throw _InputError('Only PDF, JPG, PNG and WebP files are allowed.');
+    }
+    final typed = _title.text.trim();
+    final name = file.name.length > 200 ? file.name.substring(0, 200) : file.name;
+    String? resourceId;
+    try {
+      final bytes = await file.readAsBytes();
+      // First the resource row: the storage rule checks that it exists.
+      resourceId = await _createResource({
+        'resource_type': ext == 'pdf' ? 'pdf' : 'image',
+        'title': typed.isEmpty ? name : typed,
+      });
+      // Then the file goes in the private locker: group / resource / filename.
+      final safe = file.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+      final path = '${widget.groupId}/$resourceId/$safe';
+      await _sb.storage.from('group-resources').uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(contentType: mime),
+          );
+      // Last, remember where the file is.
+      await _sb.from('resource_assets').insert({
+        'group_id': widget.groupId,
+        'resource_id': resourceId,
+        'storage_path': path,
+        'mime_type': mime,
+        'size_bytes': bytes.length,
+      });
+      return resourceId;
+    } catch (_) {
+      // Do not leave an empty resource behind when the upload fails.
+      if (resourceId != null) {
+        try {
+          await _sb
+              .from('resources')
+              .update({'deleted_at': DateTime.now().toUtc().toIso8601String()})
+              .eq('id', resourceId);
+        } catch (_) {}
+      }
+      rethrow;
+    }
   }
 
   // Puts the new resource on the chosen subject, unit or topic (if any).
@@ -160,89 +275,15 @@ class _ShareScreenState extends State<ShareScreen> {
     });
   }
 
-  Future<void> _shareLink() async {
-    final link = parseLink(_url.text);
-    if (link == null) {
-      setState(() => _error = 'Enter a valid web address, like youtube.com/...');
-      return;
-    }
-    final typed = _title.text.trim();
-    final fallback = link.url.length > 200 ? link.url.substring(0, 200) : link.url;
-    final row = await _sb
-        .from('resources')
-        .insert({
-          'group_id': widget.groupId,
-          'created_by': _sb.auth.currentUser?.id,
-          'resource_type': link.type,
-          'title': typed.isEmpty ? fallback : typed,
-          'source_url': link.url,
-          'normalized_url': link.normalized,
-          'provider': link.provider,
-          'provider_id': link.providerId,
-        })
-        .select('id')
-        .single();
-    await _place(row['id'] as String);
-  }
-
-  Future<void> _shareFile() async {
-    final file = _picked;
-    if (file == null) {
-      setState(() => _error = 'Choose a PDF or photo first.');
-      return;
-    }
-    final ext = file.name.contains('.') ? file.name.split('.').last.toLowerCase() : '';
-    final mime = _mimeByExtension[ext];
-    if (mime == null) {
-      setState(() => _error = 'Only PDF, JPG, PNG and WebP files are allowed.');
-      return;
-    }
-    final typed = _title.text.trim();
-    final name = file.name.length > 200 ? file.name.substring(0, 200) : file.name;
-    String? resourceId;
+  // Everyone in the group sees the new item in the chat as a card.
+  Future<void> _postToChat(String resourceId) async {
     try {
-      final bytes = await file.readAsBytes();
-      // 1) the resource row first: the storage rule checks it exists
-      final row = await _sb
-          .from('resources')
-          .insert({
-            'group_id': widget.groupId,
-            'created_by': _sb.auth.currentUser?.id,
-            'resource_type': ext == 'pdf' ? 'pdf' : 'image',
-            'title': typed.isEmpty ? name : typed,
-          })
-          .select('id')
-          .single();
-      resourceId = row['id'] as String;
-      // 2) the file goes in the private locker: group / resource / filename
-      final safe = file.name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-      final path = '${widget.groupId}/$resourceId/$safe';
-      await _sb.storage.from('group-resources').uploadBinary(
-            path,
-            bytes,
-            fileOptions: FileOptions(contentType: mime),
-          );
-      // 3) remember where the file is
-      await _sb.from('resource_assets').insert({
+      await _sb.from('group_messages').insert({
         'group_id': widget.groupId,
+        'sender_id': _sb.auth.currentUser?.id,
         'resource_id': resourceId,
-        'storage_path': path,
-        'mime_type': mime,
-        'size_bytes': bytes.length,
       });
-      await _place(resourceId);
-    } catch (_) {
-      // Do not leave an empty resource behind when the upload fails.
-      if (resourceId != null) {
-        try {
-          await _sb
-              .from('resources')
-              .update({'deleted_at': DateTime.now().toUtc().toIso8601String()})
-              .eq('id', resourceId);
-        } catch (_) {}
-      }
-      rethrow;
-    }
+    } catch (_) {}
   }
 
   Future<void> _share() async {
@@ -251,12 +292,19 @@ class _ShareScreenState extends State<ShareScreen> {
       _error = null;
     });
     try {
+      final String id;
       if (_mode == 'link') {
-        await _shareLink();
+        id = await _shareLink();
+      } else if (_mode == 'note') {
+        id = await _shareNote();
       } else {
-        await _shareFile();
+        id = await _shareFile();
       }
+      await _place(id);
+      await _postToChat(id);
       if (mounted) Navigator.pop(context, true);
+    } on _InputError catch (e) {
+      if (mounted) setState(() => _error = e.message);
     } on PostgrestException catch (e) {
       if (mounted) {
         setState(() => _error = e.code == '23505'
@@ -276,212 +324,279 @@ class _ShareScreenState extends State<ShareScreen> {
     }
   }
 
-  Widget _dropdown({
-    required Key key,
-    required String label,
-    required String? value,
-    required List<DropdownMenuItem<String?>> items,
-    required ValueChanged<String?> onChanged,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: DropdownButtonFormField<String?>(
-        key: key,
-        initialValue: value,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: label,
-          border: const OutlineInputBorder(),
+  InputDecoration _field(String label) => InputDecoration(
+        labelText: label,
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: chipBorder),
         ),
-        items: items,
-        onChanged: onChanged,
-      ),
-    );
-  }
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: chipBorder),
+        ),
+      );
 
-  List<Widget> _pickers(_Tree t) {
-    final units = t.units.where((u) => u['subject_id'] == _subjectId).toList();
-    final topics = t.topics.where((x) => x['unit_id'] == _unitId).toList();
-    return [
-      _dropdown(
-        key: const ValueKey('subject'),
-        label: t.labels['subject'] ?? 'Subject',
-        value: _subjectId,
-        items: [
-          const DropdownMenuItem<String?>(
-              value: null, child: Text('None (general feed)')),
-          for (final s in t.subjects)
-            DropdownMenuItem<String?>(
-              value: s['id'] as String,
-              child: Text(
-                t.usesPeriods
-                    ? '${t.periodTitles[s['period_id']] ?? ''} › ${s['name']}'
-                    : '${s['name']}',
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-        ],
-        onChanged: (v) {
+  Widget _modeChip(String mode, String label) => AppChip(
+        label: label,
+        selected: _mode == mode,
+        onTap: () {
           setState(() {
-            _subjectId = v;
-            _unitId = null;
-            _topicId = null;
+            _mode = mode;
+            _picked = null;
+            _error = null;
           });
         },
-      ),
-      if (_subjectId != null && units.isNotEmpty)
-        _dropdown(
-          key: ValueKey('unit-$_subjectId'),
-          label: t.labels['unit'] ?? 'Unit',
-          value: _unitId,
-          items: [
-            const DropdownMenuItem<String?>(
-                value: null, child: Text('Whole subject')),
-            for (final u in units)
-              DropdownMenuItem<String?>(
-                value: u['id'] as String,
-                child: Text(
-                  '${t.labels['unit']} ${u['unit_number']}: ${u['title']}',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          onChanged: (v) {
-            setState(() {
-              _unitId = v;
-              _topicId = null;
-            });
-          },
-        ),
-      if (_unitId != null && topics.isNotEmpty)
-        _dropdown(
-          key: ValueKey('topic-$_unitId'),
-          label: t.labels['topic'] ?? 'Topic',
-          value: _topicId,
-          items: [
-            const DropdownMenuItem<String?>(
-                value: null, child: Text('Whole unit')),
-            for (final x in topics)
-              DropdownMenuItem<String?>(
-                value: x['id'] as String,
-                child: Text('${x['title']}', overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: (v) {
-            setState(() {
-              _topicId = v;
-            });
-          },
-        ),
-    ];
-  }
+      );
 
   Widget _sourceFields() {
     if (_mode == 'link') {
       return TextField(
         controller: _url,
         keyboardType: TextInputType.url,
-        decoration: const InputDecoration(
-          labelText: 'Link (YouTube or any website)',
-          border: OutlineInputBorder(),
-        ),
+        decoration: _field('Link (YouTube or any website)'),
+      );
+    }
+    if (_mode == 'note') {
+      return TextField(
+        controller: _body,
+        minLines: 5,
+        maxLines: 10,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: _field('Write your note'),
       );
     }
     final file = _picked;
+    final label = _mode == 'photo' ? 'photo' : 'PDF';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        OutlinedButton(
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-          onPressed: _busy ? null : _pickFile,
-          child: Text(file == null ? 'Choose a PDF or photo' : 'Choose a different file'),
-        ),
-        if (file != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              '${file.name} · ${(_pickedSize / (1024 * 1024)).toStringAsFixed(1)} MB',
-              style: const TextStyle(color: AppColors.muted),
+        if (file != null) ...[
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(file.name,
+                    style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.ink)),
+                Text(
+                  '${(_pickedSize / (1024 * 1024)).toStringAsFixed(1)} MB · private storage',
+                  style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                ),
+              ],
             ),
           ),
+          const SizedBox(height: 12),
+        ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: AppChip(
+            label: file == null ? 'Choose a $label' : 'Choose a different $label',
+            onTap: _busy ? null : _pickFile,
+          ),
+        ),
       ],
     );
+  }
+
+  // One row of the "Where does it belong?" tree.
+  Widget _row(String label, int level,
+      {required bool selected, VoidCallback? onTap}) {
+    const indent = [12.0, 24.0, 40.0, 56.0];
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Container(
+        padding: EdgeInsets.fromLTRB(indent[level], 10, 12, 10),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.accentTint : null,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 15,
+                  color: selected ? AppColors.accentDark : AppColors.ink,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                ),
+              ),
+            ),
+            if (selected)
+              const Text('Selected',
+                  style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.accentDark,
+                      fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _treeRows(_Tree t) {
+    final rows = <Widget>[];
+    void addSubjects(String? periodId, int level) {
+      for (final s in t.subjects.where((s) => s['period_id'] == periodId)) {
+        final sid = s['id'] as String;
+        rows.add(_row(
+          s['name'] as String,
+          level,
+          selected: _subjectId == sid && _unitId == null && _topicId == null,
+          onTap: () {
+            setState(() {
+              _subjectId = sid;
+              _unitId = null;
+              _topicId = null;
+            });
+          },
+        ));
+        if (_subjectId != sid) continue;
+        for (final u in t.units.where((u) => u['subject_id'] == sid)) {
+          final uid = u['id'] as String;
+          rows.add(_row(
+            '${t.labels['unit']} ${u['unit_number']}: ${u['title']}',
+            level + 1,
+            selected: _unitId == uid && _topicId == null,
+            onTap: () {
+              setState(() {
+                _unitId = uid;
+                _topicId = null;
+              });
+            },
+          ));
+          if (_unitId != uid) continue;
+          for (final x in t.topics.where((x) => x['unit_id'] == uid)) {
+            final tid = x['id'] as String;
+            rows.add(_row(
+              x['title'] as String,
+              level + 2,
+              selected: _topicId == tid,
+              onTap: () {
+                setState(() {
+                  _topicId = tid;
+                });
+              },
+            ));
+          }
+        }
+      }
+    }
+
+    if (t.usesPeriods) {
+      for (final p in t.periods) {
+        rows.add(_row(p['title'] as String, 0, selected: false));
+        addSubjects(p['id'] as String, 1);
+      }
+    } else {
+      for (final p in t.periods) {
+        addSubjects(p['id'] as String, 1);
+      }
+    }
+    return rows;
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Share to ${widget.groupName}'),
-        backgroundColor: AppColors.background,
-        scrolledUnderElevation: 0,
-      ),
-      body: FutureBuilder<_Tree>(
-        future: _tree,
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snap.hasError) {
-            return Center(child: Text('Could not load.\n${snap.error}'));
-          }
-          final t = snap.data!;
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              SegmentedButton<String>(
-                segments: const <ButtonSegment<String>>[
-                  ButtonSegment<String>(value: 'link', label: Text('Link')),
-                  ButtonSegment<String>(
-                      value: 'file', label: Text('PDF or photo')),
-                ],
-                selected: {_mode},
-                onSelectionChanged: (s) {
-                  setState(() {
-                    _mode = s.first;
-                    _error = null;
-                  });
-                },
-              ),
-              const SizedBox(height: 16),
-              _sourceFields(),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _title,
-                decoration: const InputDecoration(
-                  labelText: 'Title (optional)',
-                  border: OutlineInputBorder(),
+      body: SafeArea(
+        child: FutureBuilder<_Tree>(
+          future: _tree,
+          builder: (context, snap) {
+            if (snap.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snap.hasError) {
+              return Center(child: Text('Could not load.\n${snap.error}'));
+            }
+            final t = snap.data!;
+            final rows = _treeRows(t);
+            return Column(
+              children: [
+                ScreenHeader(
+                  title: 'Share to ${widget.groupName}',
+                  subtitle: 'All ${t.members} members will see it',
+                  leading: IconButton(
+                    tooltip: 'Back',
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'Where does it belong?',
-                style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.muted),
-              ),
-              const SizedBox(height: 8),
-              ..._pickers(t),
-              if (_error != null) ...[
-                const SizedBox(height: 4),
-                Text(_error!, style: const TextStyle(color: AppColors.error)),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    children: [
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _modeChip('link', 'Link'),
+                          _modeChip('pdf', 'PDF'),
+                          _modeChip('photo', 'Photo'),
+                          _modeChip('note', 'Note'),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _sourceFields(),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _title,
+                        decoration: _field(
+                            _mode == 'note' ? 'Title' : 'Title (optional)'),
+                      ),
+                      const SectionLabel('Where does it belong?'),
+                      AppCard(
+                        padding: const EdgeInsets.all(8),
+                        child: rows.isEmpty
+                            ? const Padding(
+                                padding: EdgeInsets.all(8),
+                                child: Text(
+                                  'No subjects yet. Add them under Academics.',
+                                  style: TextStyle(color: AppColors.muted),
+                                ),
+                              )
+                            : Column(children: rows),
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton(
+                          onPressed: () {
+                            setState(() {
+                              _subjectId = null;
+                              _unitId = null;
+                              _topicId = null;
+                            });
+                          },
+                          child: const Text('Skip, put it in the general feed'),
+                        ),
+                      ),
+                      if (_error != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(_error!,
+                              style: const TextStyle(color: AppColors.error)),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: AppButton(
+                    label: _busy
+                        ? 'Sharing…'
+                        : 'Share with ${t.members} members',
+                    onPressed: _busy ? null : _share,
+                  ),
+                ),
               ],
-              const SizedBox(height: 16),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48)),
-                onPressed: _busy ? null : _share,
-                child: _busy
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('Share with the group'),
-              ),
-            ],
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

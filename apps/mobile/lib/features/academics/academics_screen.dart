@@ -25,11 +25,13 @@ class AcademicsScreen extends StatefulWidget {
     required this.groupId,
     required this.groupName,
     required this.canEdit,
+    this.embedded = false,
   });
 
   final String groupId;
   final String groupName;
   final bool canEdit;
+  final bool embedded; // true inside the group tabs: no app bar
 
   @override
   State<AcademicsScreen> createState() => _AcademicsScreenState();
@@ -213,13 +215,7 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Academics'),
-        backgroundColor: AppColors.background,
-        scrolledUnderElevation: 0,
-      ),
-      body: FutureBuilder<_AcademicsData>(
+    final body = FutureBuilder<_AcademicsData>(
         future: _data,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
@@ -234,7 +230,15 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
             children: _content(snap.data!),
           );
         },
+      );
+    if (widget.embedded) return body;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Academics'),
+        backgroundColor: AppColors.background,
+        scrolledUnderElevation: 0,
       ),
+      body: body,
     );
   }
 }

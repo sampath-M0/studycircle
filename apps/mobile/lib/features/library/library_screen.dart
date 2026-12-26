@@ -26,10 +26,12 @@ class LibraryScreen extends StatefulWidget {
     super.key,
     required this.groupId,
     required this.groupName,
+    this.embedded = false,
   });
 
   final String groupId;
   final String groupName;
+  final bool embedded; // true inside the group tabs: no app bar
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -183,13 +185,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Library'),
-        backgroundColor: AppColors.background,
-        scrolledUnderElevation: 0,
-      ),
-      body: Padding(
+    final body = Padding(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
         child: Column(
           children: [
@@ -264,7 +260,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ],
         ),
+      );
+    if (widget.embedded) return body;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Library'),
+        backgroundColor: AppColors.background,
+        scrolledUnderElevation: 0,
       ),
+      body: body,
     );
   }
 }

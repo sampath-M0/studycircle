@@ -1,9 +1,62 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/data/path_resolver.dart';
 import '../../core/theme/app_colors.dart';
-import '../groups/group_screen.dart';
+import '../../core/utils/open_resource.dart';
+import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/ask_text.dart';
+import '../groups/group_shell.dart';
 import '../library/pick_group_screen.dart';
+import 'ai_tab.dart';
+
+class _GroupRow {
+  const _GroupRow({
+    required this.id,
+    required this.name,
+    required this.members,
+    required this.resources,
+    required this.unread,
+  });
+
+  final String id;
+  final String name;
+  final int members;
+  final int resources;
+  final int unread;
+}
+
+class _Line {
+  const _Line({required this.title, required this.subtitle, this.url, this.assetPath});
+
+  final String title;
+  final String subtitle;
+  final String? url;
+  final String? assetPath;
+}
+
+class _HomeData {
+  const _HomeData({
+    required this.groups,
+    required this.upcoming,
+    required this.recent,
+    required this.unreadTotal,
+  });
+
+  final List<_GroupRow> groups;
+  final List<_Line> upcoming;
+  final List<_Line> recent; // newest first, up to 50
+  final int unreadTotal;
+}
+
+String _day(DateTime d) {
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+  ];
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  return '${days[d.weekday - 1]} ${d.day} ${months[d.month - 1]}';
+}
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -14,26 +67,18 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _sb = Supabase.instance.client;
-  late Future<List<Map<String, dynamic>>> _groups;
+  late Future<_HomeData> _data;
+  int _tab = 0;
 
   @override
   void initState() {
     super.initState();
-    _groups = _load();
-  }
-
-  // Row Level Security returns only the groups you belong to.
-  Future<List<Map<String, dynamic>>> _load() async {
-    final rows = await _sb
-        .from('study_groups')
-        .select('id, name')
-        .order('created_at', ascending: false);
-    return List<Map<String, dynamic>>.from(rows);
+    _data = _load();
   }
 
   void _reload() {
     setState(() {
-      _groups = _load();
+      _data = _load();
     });
   }
 
@@ -42,37 +87,129 @@ class _HomeScreenState extends State<HomeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<String?> _askText({
-    required String title,
-    required String label,
-    required String action,
-  }) {
-    final controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(labelText: label),
+  Future<_HomeData> _load() async {
+    final me = _sb.auth.currentUser?.id;
+    final groups = await _sb
+        .from('study_groups')
+        .select('id, name')
+        .order('created_at', ascending: false);
+    final members = await _sb
+        .from('group_members')
+        .select('group_id, user_id, status, chat_last_read_at');
+    final resources = await _sb
+        .from('resources')
+        .select('id, group_id, title, resource_type, source_url, created_by, deleted_at')
+        .order('created_at', ascending: false)
+        .limit(1000);
+    final messages = await _sb
+        .from('group_messages')
+        .select('group_id, sender_id, created_at, deleted_at')
+        .order('created_at', ascending: false)
+        .limit(500);
+    final deadlines = await _sb
+        .from('deadlines')
+        .select('group_id, kind, title, due_at')
+        .gte('due_at', DateTime.now().toUtc().toIso8601String())
+        .order('due_at')
+        .limit(3);
+    final profiles = await _sb.from('profiles').select('id, display_name');
+    final assets = await _sb
+        .from('resource_assets')
+        .select('resource_id, storage_path');
+    final paths = await PathResolver.load(_sb);
+
+    final groupName = {
+      for (final g in groups) g['id'] as String: g['name'] as String,
+    };
+    final names = {
+      for (final p in profiles) p['id'] as String: p['display_name'] as String,
+    };
+    final memberCount = <String, int>{};
+    final lastRead = <String, DateTime>{};
+    for (final m in members) {
+      final gid = m['group_id'] as String;
+      if (m['status'] == 'active') {
+        memberCount[gid] = (memberCount[gid] ?? 0) + 1;
+        if (m['user_id'] == me) {
+          lastRead[gid] = DateTime.parse(m['chat_last_read_at'] as String);
+        }
+      }
+    }
+    final resourceCount = <String, int>{};
+    for (final r in resources) {
+      if (r['deleted_at'] == null) {
+        final gid = r['group_id'] as String;
+        resourceCount[gid] = (resourceCount[gid] ?? 0) + 1;
+      }
+    }
+    final unread = <String, int>{};
+    for (final m in messages) {
+      if (m['deleted_at'] != null || m['sender_id'] == me) continue;
+      final gid = m['group_id'] as String;
+      final seen = lastRead[gid];
+      if (seen != null && DateTime.parse(m['created_at'] as String).isAfter(seen)) {
+        unread[gid] = (unread[gid] ?? 0) + 1;
+      }
+    }
+    final assetBy = <String, String>{};
+    for (final a in assets) {
+      assetBy.putIfAbsent(
+          a['resource_id'] as String, () => a['storage_path'] as String);
+    }
+
+    final recent = <_Line>[];
+    for (final r in resources) {
+      if (r['deleted_at'] != null || recent.length >= 50) continue;
+      final id = r['id'] as String;
+      final who = names[r['created_by']] ?? 'Member';
+      final where = paths.pathFor(id) ?? groupName[r['group_id']] ?? '';
+      recent.add(_Line(
+        title: r['title'] as String,
+        subtitle: '${typeLabel(r['resource_type'] as String)} · $who · $where',
+        url: r['source_url'] as String?,
+        assetPath: assetBy[id],
+      ));
+    }
+
+    final upcoming = <_Line>[
+      for (final d in deadlines)
+        _Line(
+          title: d['title'] as String,
+          subtitle: (d['kind'] == 'assignment'
+                  ? 'Due ${_day(DateTime.parse(d['due_at'] as String).toLocal())}'
+                  : _day(DateTime.parse(d['due_at'] as String).toLocal())) +
+              ' · ${groupName[d['group_id']] ?? ''}',
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+    ];
+
+    return _HomeData(
+      groups: [
+        for (final g in groups)
+          _GroupRow(
+            id: g['id'] as String,
+            name: g['name'] as String,
+            members: memberCount[g['id']] ?? 0,
+            resources: resourceCount[g['id']] ?? 0,
+            unread: unread[g['id']] ?? 0,
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            child: Text(action),
-          ),
-        ],
-      ),
+      ],
+      upcoming: upcoming,
+      recent: recent,
+      unreadTotal: unread.values.fold(0, (a, b) => a + b),
     );
   }
 
+  Future<void> _openGroup(_GroupRow g) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => GroupShell(groupId: g.id, groupName: g.name),
+      ),
+    );
+    if (mounted) _reload();
+  }
+
   Future<void> _createGroup() async {
-    final name = await _askText(
+    final name = await askText(context,
         title: 'Create a group', label: 'Group name', action: 'Create');
     if (name == null || name.length < 2) return;
     try {
@@ -86,7 +223,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _joinGroup() async {
-    final code = await _askText(
+    final code = await askText(context,
         title: 'Join with a code', label: 'Invite code', action: 'Join');
     if (code == null || code.isEmpty) return;
     try {
@@ -106,10 +243,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final shared = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(builder: (_) => const PickGroupScreen()),
     );
-    if (shared == true) _snack('Shared with the group.');
+    if (shared == true) {
+      _snack('Shared with the group.');
+      if (mounted) _reload();
+    }
   }
 
-  void _showCreateOrJoin() {
+  void _showMenu() {
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => SafeArea(
@@ -137,156 +277,202 @@ class _HomeScreenState extends State<HomeScreen> {
                 _shareSomething();
               },
             ),
+            ListTile(
+              title: const Text('Log out'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _sb.auth.signOut();
+              },
+            ),
           ],
         ),
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Your groups',
-                      style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.ink),
-                    ),
+  Widget _gap(Widget child) =>
+      Padding(padding: const EdgeInsets.only(bottom: 12), child: child);
+
+  List<Widget> _groupCards(_HomeData d) {
+    if (d.groups.isEmpty) {
+      return [
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Text('No groups yet. Create one or join with a code.',
+              style: TextStyle(color: AppColors.muted)),
+        ),
+      ];
+    }
+    return [
+      for (final g in d.groups)
+        _gap(
+          AppCard(
+            onTap: () => _openGroup(g),
+            child: Row(
+              children: [
+                AppAvatar(initialsOf(g.name)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(g.name,
+                          style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.ink)),
+                      Text('${g.members} members · ${g.resources} resources',
+                          style: const TextStyle(
+                              fontSize: 13, color: AppColors.muted)),
+                    ],
                   ),
-                  TextButton(
-                    onPressed: () => _sb.auth.signOut(),
-                    child: const Text('Log out'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: FutureBuilder<List<Map<String, dynamic>>>(
-                  future: _groups,
-                  builder: (context, snap) {
-                    if (snap.connectionState != ConnectionState.done) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (snap.hasError) {
-                      return Center(
-                          child: Text('Could not load groups.\n${snap.error}'));
-                    }
-                    final groups = snap.data!;
-                    if (groups.isEmpty) {
-                      return const Center(
-                        child: Text(
-                          'No groups yet. Create one or join with a code.',
-                          style: TextStyle(color: AppColors.muted),
-                        ),
-                      );
-                    }
-                    return ListView.separated(
-                      itemCount: groups.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (_, i) {
-                        final g = groups[i];
-                        return _GroupCard(
-                          name: g['name'] as String,
-                          onTap: () => Navigator.of(context).push<void>(
-                            MaterialPageRoute<void>(
-                              builder: (_) => GroupScreen(
-                                groupId: g['id'] as String,
-                                groupName: g['name'] as String,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    );
-                  },
                 ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton(
-                  onPressed: _showCreateOrJoin,
-                  child: const Text('Create or join a group'),
+                if (g.unread > 0) UnreadPill(g.unread),
+              ],
+            ),
+          ),
+        ),
+    ];
+  }
+
+  Widget _lineCard(_Line l) => _gap(
+        AppCard(
+          onTap: (l.url != null || l.assetPath != null)
+              ? () => openResource(context, url: l.url, assetPath: l.assetPath)
+              : null,
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(l.title,
+                        style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.ink)),
+                    Text(l.subtitle,
+                        style: const TextStyle(
+                            fontSize: 13, color: AppColors.muted)),
+                  ],
                 ),
               ),
             ],
           ),
         ),
-      ),
-    );
+      );
+
+  Widget _emptyNote(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Text(text, style: const TextStyle(color: AppColors.muted)),
+      );
+
+  Widget _page(_HomeData d) {
+    switch (_tab) {
+      case 0:
+        final n = d.groups.length;
+        return Column(
+          children: [
+            ScreenHeader(
+              title: 'Your groups',
+              subtitle:
+                  '$n ${n == 1 ? 'group' : 'groups'} · ${d.unreadTotal} unread ${d.unreadTotal == 1 ? 'message' : 'messages'}',
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                children: [
+                  ..._groupCards(d),
+                  const SectionLabel('Upcoming'),
+                  if (d.upcoming.isEmpty) _emptyNote('Nothing coming up.'),
+                  for (final u in d.upcoming) _lineCard(u),
+                  const SectionLabel('Recently shared'),
+                  if (d.recent.isEmpty) _emptyNote('Nothing shared yet.'),
+                  for (final r in d.recent.take(3)) _lineCard(r),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: AppButton(
+                  label: 'Create or join a group', onPressed: _showMenu),
+            ),
+          ],
+        );
+      case 1:
+        return Column(
+          children: [
+            ScreenHeader(
+                title: 'Groups',
+                subtitle: '${d.groups.length} in total'),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                children: _groupCards(d),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: AppButton(
+                  label: 'Create or join a group', onPressed: _showMenu),
+            ),
+          ],
+        );
+      case 2:
+        return Column(
+          children: [
+            const ScreenHeader(
+                title: 'Library',
+                subtitle: 'Everything shared in your groups'),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                children: [
+                  if (d.recent.isEmpty) _emptyNote('Nothing shared yet.'),
+                  for (final r in d.recent) _lineCard(r),
+                ],
+              ),
+            ),
+          ],
+        );
+      default:
+        return const AiTab();
+    }
   }
-}
-
-String _initials(String name) {
-  final parts =
-      name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-  if (parts.isEmpty) return '?';
-  if (parts.length == 1) {
-    final w = parts.first;
-    return (w.length >= 2 ? w.substring(0, 2) : w).toUpperCase();
-  }
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-}
-
-class _GroupCard extends StatelessWidget {
-  const _GroupCard({required this.name, required this.onTap});
-
-  final String name;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.border),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.accentTint,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  _initials(name),
-                  style: const TextStyle(
-                      color: AppColors.accentDark,
-                      fontWeight: FontWeight.w700),
-                ),
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: FutureBuilder<_HomeData>(
+                future: _data,
+                builder: (context, snap) {
+                  if (snap.connectionState != ConnectionState.done) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snap.hasError) {
+                    return Center(
+                        child: Text('Could not load.\n${snap.error}',
+                            textAlign: TextAlign.center));
+                  }
+                  return _page(snap.data!);
+                },
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  name,
-                  style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.ink),
-                ),
-              ),
-            ],
-          ),
+            ),
+            BottomTabs(
+              labels: const ['Home', 'Groups', 'Library', 'AI'],
+              selected: _tab,
+              onTap: (i) {
+                setState(() {
+                  _tab = i;
+                });
+              },
+            ),
+          ],
         ),
       ),
     );
