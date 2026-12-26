@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/open_resource.dart';
 import '../../core/utils/uuid.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../../core/widgets/moderation.dart';
 import '../library/share_screen.dart';
 import 'comments_sheet.dart';
 
@@ -38,6 +39,7 @@ class _Res {
     required this.url,
     required this.assetPath,
     required this.path,
+    required this.createdBy,
   });
 
   final String id;
@@ -46,14 +48,21 @@ class _Res {
   final String? url;
   final String? assetPath;
   final String? path;
+  final String createdBy;
 }
 
 /// The chat tab of a group (no Scaffold: the group page provides it).
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.groupId, required this.groupName});
+  const ChatScreen({
+    super.key,
+    required this.groupId,
+    required this.groupName,
+    this.isAdmin = false,
+  });
 
   final String groupId;
   final String groupName;
+  final bool isAdmin;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -110,7 +119,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final gid = widget.groupId;
     final res = await _sb
         .from('resources')
-        .select('id, title, resource_type, source_url, deleted_at')
+        .select('id, title, resource_type, source_url, created_by, deleted_at')
         .eq('group_id', gid);
     final assets = await _sb
         .from('resource_assets')
@@ -146,6 +155,7 @@ class _ChatScreenState extends State<ChatScreen> {
         url: r['source_url'] as String?,
         assetPath: assetBy[id],
         path: paths.pathFor(id),
+        createdBy: r['created_by'] as String,
       );
     }
     final reactMap = <String, Map<String, Set<String>>>{};
@@ -430,6 +440,74 @@ class _ChatScreenState extends State<ChatScreen> {
     if (mounted) await _loadResources();
   }
 
+  Future<void> _showActions(_Msg m) async {
+    final mine = m.senderId == _me;
+    final res = m.resourceId == null ? null : _res[m.resourceId];
+    final canDelete = mine || widget.isAdmin || (res != null && res.createdBy == _me);
+    final name = _names[m.senderId] ?? 'this member';
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (canDelete)
+              ListTile(
+                  title: const Text('Delete'),
+                  onTap: () => Navigator.pop(ctx, 'delete')),
+            if (!mine)
+              ListTile(
+                  title: const Text('Report'),
+                  onTap: () => Navigator.pop(ctx, 'report')),
+            if (!mine)
+              ListTile(
+                  title: Text('Block $name'),
+                  onTap: () => Navigator.pop(ctx, 'block')),
+          ],
+        ),
+      ),
+    );
+    if (action == null || !mounted) return;
+    switch (action) {
+      case 'delete':
+        await _delete(m, res);
+      case 'report':
+        await showReportSheet(
+          context,
+          groupId: widget.groupId,
+          targetType: m.resourceId != null ? 'resource' : 'message',
+          targetId: m.resourceId ?? m.id,
+        );
+      case 'block':
+        if (await blockUser(context, m.senderId) && mounted) {
+          setState(() {
+            _messages.removeWhere((x) => x.senderId == m.senderId);
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Blocked $name. You will not see their messages.')),
+          );
+        }
+    }
+  }
+
+  Future<void> _delete(_Msg m, _Res? res) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final now = DateTime.now().toUtc().toIso8601String();
+      if (res != null) {
+        await _sb.from('resources').update({'deleted_at': now}).eq('id', res.id);
+      }
+      await _sb.from('group_messages').update({'deleted_at': now}).eq('id', m.id);
+      if (!mounted) return;
+      setState(() {
+        _messages.removeWhere((x) => x.id == m.id);
+        if (res != null) _res.remove(res.id);
+      });
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Could not delete: $e')));
+    }
+  }
+
   Widget _bubble(_Msg m, {required bool showDelivered}) {
     final mine = m.senderId == _me;
     final status = switch (m.state) {
@@ -470,6 +548,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           GestureDetector(
             onTap: m.state == _SendState.failed ? () => _deliver(m) : null,
+            onLongPress: () => _showActions(m),
             child: bubble,
           ),
           if (status != null)
@@ -509,7 +588,9 @@ class _ChatScreenState extends State<ChatScreen> {
               child: Text(_names[m.senderId] ?? 'Member',
                   style: const TextStyle(color: AppColors.muted, fontSize: 13)),
             ),
-          AppCard(
+          GestureDetector(
+            onLongPress: () => _showActions(m),
+            child: AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -565,6 +646,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ],
             ),
+          ),
           ),
         ],
       ),

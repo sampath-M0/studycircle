@@ -25,6 +25,7 @@ class _GroupShellState extends State<GroupShell> {
   int _tab = 0;
   int _members = 0;
   String? _myRole;
+  bool _membersCanEdit = false;
   bool _loaded = false;
 
   bool get _isAdmin => _myRole == 'owner' || _myRole == 'admin';
@@ -50,10 +51,16 @@ class _GroupShellState extends State<GroupShell> {
           if (r['user_id'] == me) role = r['role'] as String?;
         }
       }
+      final group = await _sb
+          .from('study_groups')
+          .select('members_can_edit_structure')
+          .eq('id', widget.groupId)
+          .single();
       if (!mounted) return;
       setState(() {
         _members = active;
         _myRole = role;
+        _membersCanEdit = group['members_can_edit_structure'] as bool;
         _loaded = true;
       });
     } catch (_) {
@@ -98,12 +105,14 @@ class _GroupShellState extends State<GroupShell> {
                       sizing: StackFit.expand,
                       children: [
                         ChatScreen(
-                            groupId: widget.groupId,
-                            groupName: widget.groupName),
+                          groupId: widget.groupId,
+                          groupName: widget.groupName,
+                          isAdmin: _isAdmin,
+                        ),
                         AcademicsScreen(
                           groupId: widget.groupId,
                           groupName: widget.groupName,
-                          canEdit: _isAdmin,
+                          canEdit: _isAdmin || _membersCanEdit,
                           embedded: true,
                         ),
                         LibraryScreen(
@@ -113,7 +122,10 @@ class _GroupShellState extends State<GroupShell> {
                         ),
                         const AiTab(embedded: true),
                         MembersTab(
-                            groupId: widget.groupId, canInvite: _isAdmin),
+                          groupId: widget.groupId,
+                          myRole: _myRole,
+                          onChanged: _loadInfo,
+                        ),
                       ],
                     ),
             ),
