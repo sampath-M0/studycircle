@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/open_resource.dart';
 import '../library/share_screen.dart';
 
 class _TopicItem {
@@ -107,30 +107,8 @@ class _TopicScreenState extends State<TopicScreen> {
   }
 
   Future<void> _open(_TopicItem item) async {
-    try {
-      var url = item.url;
-      final path = item.assetPath;
-      if (path != null) {
-        // The link works for 5 minutes only, so old links cannot be reused.
-        url = await _sb.storage
-            .from('group-resources')
-            .createSignedUrl(path, 300);
-      }
-      if (url == null) return;
-      final ok = await launchUrl(Uri.parse(url),
-          mode: LaunchMode.externalApplication);
-      if (!ok && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open it.')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open it: $e')),
-        );
-      }
-    }
+    await openResource(context,
+        url: item.url, assetPath: item.assetPath, title: item.title);
   }
 
   String _typeLabel(String type) {

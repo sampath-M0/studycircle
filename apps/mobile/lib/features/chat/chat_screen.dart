@@ -596,7 +596,7 @@ class _ChatScreenState extends State<ChatScreen> {
               children: [
                 GestureDetector(
                   onTap: () => openResource(context,
-                      url: r.url, assetPath: r.assetPath),
+                      url: r.url, assetPath: r.assetPath, title: r.title),
                   child: Container(
                     height: 120,
                     alignment: Alignment.center,

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:url_launcher/url_launcher.dart';
+
+import '../../features/viewer/resource_viewer.dart';
 
 String typeLabel(String type) {
   switch (type) {
@@ -19,29 +19,21 @@ String typeLabel(String type) {
   }
 }
 
-/// Opens a link, or a file from the private locker.
-/// File links work for 5 minutes only, so an old link cannot be reused.
+/// Opens a shared item inside the app (photo, PDF, video, YouTube, web page).
 Future<void> openResource(
   BuildContext context, {
   String? url,
   String? assetPath,
+  String? title,
 }) async {
-  final messenger = ScaffoldMessenger.of(context);
-  try {
-    var target = url;
-    if (assetPath != null) {
-      target = await Supabase.instance.client.storage
-          .from('group-resources')
-          .createSignedUrl(assetPath, 300);
-    }
-    if (target == null) return;
-    final ok =
-        await launchUrl(Uri.parse(target), mode: LaunchMode.externalApplication);
-    if (!ok) {
-      messenger.showSnackBar(
-          const SnackBar(content: Text('Could not open it.')));
-    }
-  } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('Could not open it: $e')));
-  }
+  if (url == null && assetPath == null) return;
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (_) => ResourceViewerScreen(
+        title: title ?? 'Viewer',
+        url: url,
+        assetPath: assetPath,
+      ),
+    ),
+  );
 }

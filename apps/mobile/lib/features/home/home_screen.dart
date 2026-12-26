@@ -7,6 +7,7 @@ import '../../core/utils/open_resource.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/ask_text.dart';
 import '../groups/group_shell.dart';
+import '../deadlines/add_deadline_screen.dart';
 import '../library/pick_group_screen.dart';
 import 'ai_tab.dart';
 
@@ -239,6 +240,40 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Widget get _logout => TextButton(
+        onPressed: () => _sb.auth.signOut(),
+        child: const Text('Log out'),
+      );
+
+  Future<void> _addDeadline(List<_GroupRow> groups) async {
+    if (groups.isEmpty) {
+      _snack('Join or create a group first.');
+      return;
+    }
+    final _GroupRow? pick = groups.length == 1
+        ? groups.first
+        : await showDialog<_GroupRow>(
+            context: context,
+            builder: (ctx) => SimpleDialog(
+              title: const Text('Which group?'),
+              children: [
+                for (final g in groups)
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(ctx, g),
+                    child: Text(g.name),
+                  ),
+              ],
+            ),
+          );
+    if (pick == null || !mounted) return;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => AddDeadlineScreen(groupId: pick.id, groupName: pick.name),
+      ),
+    );
+    if (saved == true && mounted) _reload();
+  }
+
   Future<void> _shareSomething() async {
     final shared = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(builder: (_) => const PickGroupScreen()),
@@ -338,7 +373,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _lineCard(_Line l) => _gap(
         AppCard(
           onTap: (l.url != null || l.assetPath != null)
-              ? () => openResource(context, url: l.url, assetPath: l.assetPath)
+              ? () => openResource(context,
+                  url: l.url, assetPath: l.assetPath, title: l.title)
               : null,
           child: Row(
             children: [
@@ -377,13 +413,22 @@ class _HomeScreenState extends State<HomeScreen> {
               title: 'Your groups',
               subtitle:
                   '$n ${n == 1 ? 'group' : 'groups'} · ${d.unreadTotal} unread ${d.unreadTotal == 1 ? 'message' : 'messages'}',
+              trailing: _logout,
             ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                 children: [
                   ..._groupCards(d),
-                  const SectionLabel('Upcoming'),
+                  Row(
+                    children: [
+                      const Expanded(child: SectionLabel('Upcoming')),
+                      TextButton(
+                        onPressed: () => _addDeadline(d.groups),
+                        child: const Text('Add'),
+                      ),
+                    ],
+                  ),
                   if (d.upcoming.isEmpty) _emptyNote('Nothing coming up.'),
                   for (final u in d.upcoming) _lineCard(u),
                   const SectionLabel('Recently shared'),
@@ -404,7 +449,8 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             ScreenHeader(
                 title: 'Groups',
-                subtitle: '${d.groups.length} in total'),
+                subtitle: '${d.groups.length} in total',
+                trailing: _logout),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
@@ -421,9 +467,10 @@ class _HomeScreenState extends State<HomeScreen> {
       case 2:
         return Column(
           children: [
-            const ScreenHeader(
+            ScreenHeader(
                 title: 'Library',
-                subtitle: 'Everything shared in your groups'),
+                subtitle: 'Everything shared in your groups',
+                trailing: _logout),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
@@ -436,7 +483,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         );
       default:
-        return const AiTab();
+        return AiTab(trailing: _logout);
     }
   }
 

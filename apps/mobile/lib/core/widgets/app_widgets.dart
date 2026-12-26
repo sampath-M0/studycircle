@@ -23,11 +23,13 @@ class ScreenHeader extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.leading,
+    this.trailing,
   });
 
   final String title;
   final String? subtitle;
   final Widget? leading;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +60,7 @@ class ScreenHeader extends StatelessWidget {
               ],
             ),
           ),
+          if (trailing != null) trailing!,
         ],
       ),
     );

@@ -5,18 +5,20 @@ import '../../core/widgets/app_widgets.dart';
 
 /// Placeholder until the AI helper is built (the next big step).
 class AiTab extends StatelessWidget {
-  const AiTab({super.key, this.embedded = false});
+  const AiTab({super.key, this.embedded = false, this.trailing});
 
   final bool embedded;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
         if (!embedded)
-          const ScreenHeader(
+          ScreenHeader(
             title: 'Group AI',
             subtitle: 'Answers use only this group’s materials',
+            trailing: trailing,
           ),
         const Expanded(
           child: Center(

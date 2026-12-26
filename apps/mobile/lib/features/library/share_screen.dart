@@ -6,7 +6,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/link_utils.dart';
 import '../../core/widgets/app_widgets.dart';
 
-const _maxFileBytes = 25 * 1024 * 1024; // same cap as the storage bucket
+const _maxFileBytes = 25 * 1024 * 1024; // PDFs and photos
+const _maxVideoBytes = 50 * 1024 * 1024; // same cap as the storage bucket
 
 const _mimeByExtension = {
   'pdf': 'application/pdf',
@@ -14,7 +15,17 @@ const _mimeByExtension = {
   'jpeg': 'image/jpeg',
   'png': 'image/png',
   'webp': 'image/webp',
+  'mp4': 'video/mp4',
+  'm4v': 'video/mp4',
+  'mov': 'video/quicktime',
+  'webm': 'video/webm',
 };
+
+String _typeForExtension(String ext) {
+  if (ext == 'pdf') return 'pdf';
+  if (const ['mp4', 'm4v', 'mov', 'webm'].contains(ext)) return 'video';
+  return 'image';
+}
 
 class _InputError implements Exception {
   _InputError(this.message);
@@ -141,18 +152,23 @@ class _ShareScreenState extends State<ShareScreen> {
   }
 
   Future<void> _pickFile() async {
-    final photo = _mode == 'photo';
+    final extensions = _mode == 'photo'
+        ? const ['jpg', 'jpeg', 'png', 'webp']
+        : _mode == 'video'
+            ? const ['mp4', 'm4v', 'mov', 'webm']
+            : const ['pdf'];
     final files = await FilePicker.pickFiles(
       type: FileType.custom,
-      allowedExtensions:
-          photo ? const ['jpg', 'jpeg', 'png', 'webp'] : const ['pdf'],
+      allowedExtensions: extensions,
     );
     if (files.isEmpty) return; // cancelled
     final file = files.first;
     final size = (await file.length()) ?? 0;
     if (!mounted) return;
-    if (size > _maxFileBytes) {
-      setState(() => _error = 'That file is bigger than 25 MB.');
+    final limit = _mode == 'video' ? _maxVideoBytes : _maxFileBytes;
+    if (size > limit) {
+      setState(() => _error =
+          'That file is bigger than ${limit ~/ (1024 * 1024)} MB. For a longer video, share a YouTube link.');
       return;
     }
     setState(() {
@@ -208,14 +224,18 @@ class _ShareScreenState extends State<ShareScreen> {
   Future<String> _shareFile() async {
     final file = _picked;
     if (file == null) {
-      throw _InputError(
-          _mode == 'photo' ? 'Choose a photo first.' : 'Choose a PDF first.');
+      throw _InputError(_mode == 'photo'
+          ? 'Choose a photo first.'
+          : _mode == 'video'
+              ? 'Choose a video first.'
+              : 'Choose a PDF first.');
     }
     final ext =
         file.name.contains('.') ? file.name.split('.').last.toLowerCase() : '';
     final mime = _mimeByExtension[ext];
     if (mime == null) {
-      throw _InputError('Only PDF, JPG, PNG and WebP files are allowed.');
+      throw _InputError(
+          'Only PDF, JPG, PNG, WebP, MP4, MOV and WebM files are allowed.');
     }
     final typed = _title.text.trim();
     final name = file.name.length > 200 ? file.name.substring(0, 200) : file.name;
@@ -224,7 +244,7 @@ class _ShareScreenState extends State<ShareScreen> {
       final bytes = await file.readAsBytes();
       // First the resource row: the storage rule checks that it exists.
       resourceId = await _createResource({
-        'resource_type': ext == 'pdf' ? 'pdf' : 'image',
+        'resource_type': _typeForExtension(ext),
         'title': typed.isEmpty ? name : typed,
       });
       // Then the file goes in the private locker: group / resource / filename.
@@ -368,7 +388,7 @@ class _ShareScreenState extends State<ShareScreen> {
       );
     }
     final file = _picked;
-    final label = _mode == 'photo' ? 'photo' : 'PDF';
+    final label = _mode == 'photo' ? 'photo' : _mode == 'video' ? 'video' : 'PDF';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -538,6 +558,7 @@ class _ShareScreenState extends State<ShareScreen> {
                           _modeChip('link', 'Link'),
                           _modeChip('pdf', 'PDF'),
                           _modeChip('photo', 'Photo'),
+                          _modeChip('video', 'Video'),
                           _modeChip('note', 'Note'),
                         ],
                       ),
