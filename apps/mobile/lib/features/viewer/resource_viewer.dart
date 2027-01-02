@@ -1,3 +1,4 @@
+import '../../core/i18n/tr.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -22,13 +23,23 @@ class ResourceViewerScreen extends StatelessWidget {
     required this.title,
     this.url,
     this.assetPath,
+    this.body,
   });
 
   final String title;
   final String? url;
   final String? assetPath;
+  final String? body; // text of a note
 
   Widget _body() {
+    final text = body;
+    if (assetPath == null && url == null && text != null) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: SelectableText(text,
+            style: const TextStyle(fontSize: 16, height: 1.5)),
+      );
+    }
     final path = assetPath;
     if (path != null) {
       final ext = path.contains('.') ? path.split('.').last.toLowerCase() : '';
@@ -49,10 +60,10 @@ class ResourceViewerScreen extends StatelessWidget {
         );
       }
       if (_videoExtensions.contains(ext)) return _VideoFile(path: path);
-      return const Center(child: Text('This file type cannot be shown here.'));
+      return Center(child: Text(tr('This file type cannot be shown here.')));
     }
     final target = url;
-    if (target == null) return const Center(child: Text('Nothing to show.'));
+    if (target == null) return Center(child: Text(tr('Nothing to show.')));
     final link = parseLink(target);
     if (link != null && link.provider == 'youtube' && link.providerId != null) {
       return _Youtube(videoId: link.providerId!, watchUrl: link.url);
@@ -71,7 +82,7 @@ class ResourceViewerScreen extends StatelessWidget {
         actions: [
           if (external != null)
             IconButton(
-              tooltip: 'Open outside the app',
+              tooltip: tr('Open outside the app'),
               icon: const Icon(Icons.open_in_new),
               onPressed: () => launchUrl(Uri.parse(external),
                   mode: LaunchMode.externalApplication),
@@ -121,14 +132,14 @@ class _FileBytesState extends State<_FileBytes> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Could not open the file.'),
+                Text(tr('Could not open the file.')),
                 TextButton(
                   onPressed: () {
                     setState(() {
                       _bytes = _load();
                     });
                   },
-                  child: const Text('Try again'),
+                  child: Text(tr('Try again')),
                 ),
               ],
             ),
@@ -179,7 +190,7 @@ class _VideoFileState extends State<_VideoFile> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Could not play this video.';
+          _error = tr('Could not play this video.');
         });
       }
     }
@@ -217,7 +228,7 @@ class _VideoFileState extends State<_VideoFile> {
           valueListenable: controller,
           builder: (context, value, _) => IconButton(
             iconSize: 48,
-            tooltip: value.isPlaying ? 'Pause' : 'Play',
+            tooltip: value.isPlaying ? tr('Pause') : tr('Play'),
             icon: Icon(value.isPlaying ? Icons.pause_circle : Icons.play_circle),
             onPressed: () {
               if (value.isPlaying) {
@@ -275,14 +286,14 @@ class _YoutubeState extends State<_Youtube> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Some videos do not allow playing inside other apps.',
+              Text(
+                tr('Some videos do not allow playing inside other apps.'),
                 style: TextStyle(color: AppColors.muted, fontSize: 13),
               ),
               TextButton(
                 onPressed: () => launchUrl(Uri.parse(widget.watchUrl),
                     mode: LaunchMode.externalApplication),
-                child: const Text('Open in YouTube'),
+                child: Text(tr('Open in YouTube')),
               ),
             ],
           ),

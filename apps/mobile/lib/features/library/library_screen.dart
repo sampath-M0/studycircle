@@ -1,3 +1,4 @@
+import '../../core/i18n/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -12,6 +13,7 @@ class _Item {
     required this.url,
     required this.path,
     required this.assetPath,
+    required this.body,
   });
 
   final String title;
@@ -19,6 +21,7 @@ class _Item {
   final String? url;
   final String? path;
   final String? assetPath; // file in the private locker, if any
+  final String? body;
 }
 
 class LibraryScreen extends StatefulWidget {
@@ -50,7 +53,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Future<List<_Item>> _load() async {
     final resources = await _sb
         .from('resources')
-        .select('id, title, resource_type, source_url, deleted_at')
+        .select('id, title, resource_type, source_url, body, deleted_at')
         .eq('group_id', widget.groupId)
         .order('created_at', ascending: false);
     final assets = await _sb
@@ -118,6 +121,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             url: r['source_url'] as String?,
             path: pathByResource[r['id'] as String],
             assetPath: assetByResource[r['id'] as String],
+            body: r['body'] as String?,
           ),
     ];
   }
@@ -142,19 +146,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Future<void> _open(_Item item) async {
     await openResource(context,
-        url: item.url, assetPath: item.assetPath, title: item.title);
+        url: item.url, assetPath: item.assetPath, title: item.title, body: item.body);
   }
 
   String _typeLabel(String type) {
     switch (type) {
       case 'pdf':
-        return 'PDF';
+        return tr('PDF');
       case 'image':
-        return 'Photo';
+        return tr('Photo');
       case 'video':
-        return 'Video';
+        return tr('Video');
       case 'link':
-        return 'Link';
+        return tr('Link');
       default:
         return type.isEmpty ? '' : type[0].toUpperCase() + type.substring(1);
     }
@@ -175,12 +179,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   }
                   if (snap.hasError) {
                     return Center(
-                        child: Text('Could not load.\n${snap.error}'));
+                        child: Text(tr('Could not load.\n{0}', {'0': snap.error})));
                   }
                   final items = snap.data!;
                   if (items.isEmpty) {
-                    return const Center(
-                      child: Text('Nothing shared yet. Share the first one.',
+                    return Center(
+                      child: Text(tr('Nothing shared yet. Share the first one.'),
                           style: TextStyle(color: AppColors.muted)),
                     );
                   }
@@ -190,10 +194,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     itemBuilder: (_, i) {
                       final item = items[i];
                       return Material(
-                        color: Colors.white,
+                        color: AppColors.card,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
-                          side: const BorderSide(color: AppColors.border),
+                          side: BorderSide(color: AppColors.border),
                         ),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(16),
@@ -205,7 +209,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                               children: [
                                 Text(
                                   item.title,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w700,
                                       color: AppColors.ink),
@@ -213,7 +217,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                 const SizedBox(height: 4),
                                 Text(
                                   '${_typeLabel(item.type)} · ${item.path ?? 'General feed'}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       color: AppColors.muted, fontSize: 13),
                                 ),
                               ],
@@ -232,7 +236,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               height: 48,
               child: FilledButton(
                 onPressed: _share,
-                child: const Text('Share something'),
+                child: Text(tr('Share something')),
               ),
             ),
           ],
@@ -241,7 +245,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (widget.embedded) return body;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Library'),
+        title: Text(tr('Library')),
         backgroundColor: AppColors.background,
         scrolledUnderElevation: 0,
       ),

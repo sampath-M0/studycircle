@@ -1,9 +1,7 @@
+import '../i18n/tr.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
-
-const chipBorder = Color(0xFFCBD2E3);
-const selectedTint = Color(0xFFF3F5FF);
 
 String initialsOf(String name) {
   final parts =
@@ -46,7 +44,7 @@ class ScreenHeader extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w700,
                       color: AppColors.ink),
@@ -54,7 +52,7 @@ class ScreenHeader extends StatelessWidget {
                 if (subtitle != null)
                   Text(
                     subtitle!,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 13, color: AppColors.muted),
                   ),
               ],
@@ -85,14 +83,14 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? selectedTint : Colors.white,
+      color: selected ? AppColors.selectedTint : AppColors.card,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(
             color: selected ? AppColors.accent : AppColors.border),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Padding(padding: padding, child: child),
       ),
@@ -117,7 +115,7 @@ class AppAvatar extends StatelessWidget {
       ),
       child: Text(
         initials,
-        style: const TextStyle(
+        style: TextStyle(
             color: AppColors.accentDark, fontWeight: FontWeight.w700),
       ),
     );
@@ -137,13 +135,13 @@ class UnreadPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: AppColors.accent,
+        color: AppColors.pink,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         '$count',
         style: const TextStyle(
-            color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
+            color: AppColors.wine, fontSize: 13, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -158,9 +156,8 @@ class SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 12),
-      child: Text(
-        text,
-        style: const TextStyle(
+      child: Text(tr(text),
+        style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
             color: AppColors.muted),
@@ -184,10 +181,10 @@ class AppChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: selected ? AppColors.accentTint : Colors.white,
+      color: selected ? AppColors.accentTint : AppColors.card,
       shape: StadiumBorder(
         side: BorderSide(
-            color: selected ? AppColors.accent : chipBorder),
+            color: selected ? AppColors.accent : AppColors.chipBorder),
       ),
       child: InkWell(
         customBorder: const StadiumBorder(),
@@ -196,9 +193,7 @@ class AppChip extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 44),
           padding: const EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
+          child: Text(tr(label), style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
               color: selected ? AppColors.accentDark : AppColors.ink,
@@ -225,12 +220,13 @@ class AppButton extends StatelessWidget {
       child: FilledButton(
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.accent,
+          foregroundColor: AppColors.onAccent,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
         onPressed: onPressed,
-        child: Text(label),
+        child: Text(tr(label)),
       ),
     );
   }
@@ -252,8 +248,8 @@ class BottomTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: AppColors.card,
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
       child: SafeArea(
@@ -265,19 +261,40 @@ class BottomTabs extends StatelessWidget {
                 child: InkWell(
                   onTap: () => onTap(i),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Center(
-                      child: Text(
-                        labels[i],
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: i == selected
-                              ? AppColors.accentDark
-                              : AppColors.muted,
-                          fontWeight:
-                              i == selected ? FontWeight.w700 : FontWeight.w400,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: i == selected ? AppColors.accentTint : null,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                              const [
+                                Icons.home_outlined,
+                                Icons.groups_outlined,
+                                Icons.menu_book_outlined,
+                                Icons.auto_awesome_outlined,
+                              ][i % 4],
+                              size: 22,
+                              color: AppColors.ink),
                         ),
-                      ),
+                        const SizedBox(height: 2),
+                        Text(tr(labels[i]),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: i == selected
+                                ? AppColors.accentDark
+                                : AppColors.muted,
+                            fontWeight: i == selected
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -317,15 +334,14 @@ class TopTabs extends StatelessWidget {
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      width: 2,
+                      width: 3,
                       color: i == selected
-                          ? AppColors.accent
+                          ? AppColors.highlight
                           : Colors.transparent,
                     ),
                   ),
                 ),
-                child: Text(
-                  labels[i],
+                child: Text(tr(labels[i]),
                   style: TextStyle(
                     fontSize: 13,
                     color:

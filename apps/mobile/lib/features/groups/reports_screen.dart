@@ -1,3 +1,4 @@
+import '../../core/i18n/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -77,11 +78,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
           targetType: r['target_type'] as String,
           targetId: r['target_id'] as String,
           reason: r['reason'] as String,
-          reporter: names[r['reporter_id']] ?? 'Member',
+          reporter: names[r['reporter_id']] ?? tr('Member'),
           preview: switch (r['target_type']) {
-            'message' => bodies[r['target_id']] ?? '(message not found)',
-            'resource' => titles[r['target_id']] ?? '(item not found)',
-            _ => names[r['target_id']] ?? 'A member',
+            'message' => bodies[r['target_id']] ?? tr('(message not found)'),
+            'resource' => titles[r['target_id']] ?? tr('(item not found)'),
+            _ => names[r['target_id']] ?? tr('A member'),
           },
         ),
     ];
@@ -112,7 +113,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       await _close(r, 'actioned');
       if (mounted) _reload();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Could not do that: $e')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Could not do that: {0}', {'0': e}))));
     }
   }
 
@@ -126,15 +127,15 @@ class _ReportsScreenState extends State<ReportsScreen> {
   String _reasonLabel(String reason) {
     switch (reason) {
       case 'spam':
-        return 'Spam';
+        return tr('Spam');
       case 'harassment':
-        return 'Harassment';
+        return tr('Harassment');
       case 'inappropriate':
-        return 'Inappropriate';
+        return tr('Inappropriate');
       case 'copyright':
-        return 'Copyright';
+        return tr('Copyright');
       default:
-        return 'Other';
+        return tr('Other');
     }
   }
 
@@ -142,7 +143,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Reports'),
+        title: Text(tr('Reports')),
         backgroundColor: AppColors.background,
         scrolledUnderElevation: 0,
       ),
@@ -153,12 +154,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError) {
-            return Center(child: Text('Could not load.\n${snap.error}'));
+            return Center(child: Text(tr('Could not load.\n{0}', {'0': snap.error})));
           }
           final list = snap.data!;
           if (list.isEmpty) {
-            return const Center(
-              child: Text('No open reports.',
+            return Center(
+              child: Text(tr('No open reports.'),
                   style: TextStyle(color: AppColors.muted)),
             );
           }
@@ -171,21 +172,21 @@ class _ReportsScreenState extends State<ReportsScreen> {
               final target = r.targetType == 'user'
                   ? 'person'
                   : r.targetType == 'resource'
-                      ? 'shared item'
+                      ? tr('shared item')
                       : 'message';
               return AppCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(r.preview,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                             color: AppColors.ink)),
                     const SizedBox(height: 4),
                     Text(
-                      '${_reasonLabel(r.reason)} · reported $target by ${r.reporter}',
-                      style: const TextStyle(
+                      tr('{0} · reported {1} by {2}', {'0': _reasonLabel(r.reason), '1': target, '2': r.reporter}),
+                      style: TextStyle(
                           fontSize: 13, color: AppColors.muted),
                     ),
                     const SizedBox(height: 12),
@@ -195,11 +196,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       children: [
                         AppChip(
                           label: r.targetType == 'user'
-                              ? 'Remove member'
-                              : 'Delete it',
+                              ? tr('Remove member')
+                              : tr('Delete it'),
                           onTap: () => _removeContent(r),
                         ),
-                        AppChip(label: 'Dismiss', onTap: () => _dismiss(r)),
+                        AppChip(label: tr('Dismiss'), onTap: () => _dismiss(r)),
                       ],
                     ),
                   ],

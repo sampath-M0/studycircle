@@ -1,3 +1,4 @@
+import '../i18n/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -26,12 +27,12 @@ Future<void> showReportSheet(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Padding(
+          Padding(
             padding: EdgeInsets.all(16),
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'Why are you reporting this?',
+                tr('Why are you reporting this?'),
                 style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
@@ -41,7 +42,7 @@ Future<void> showReportSheet(
           ),
           for (final r in _reasons.entries)
             ListTile(
-              title: Text(r.value),
+              title: Text(tr(r.value)),
               onTap: () => Navigator.pop(ctx, r.key),
             ),
         ],
@@ -59,10 +60,10 @@ Future<void> showReportSheet(
       'reason': reason,
     });
     messenger.showSnackBar(
-      const SnackBar(content: Text('Thanks. The group admins will review it.')),
+      SnackBar(content: Text(tr('Thanks. The group admins will review it.'))),
     );
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('Could not send the report: $e')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('Could not send the report: {0}', {'0': e}))));
   }
 }
 
@@ -81,7 +82,7 @@ Future<bool> confirmDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('Cancel'),
+          child: Text(tr('Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(ctx, true),
@@ -105,10 +106,10 @@ Future<bool> blockUser(BuildContext context, String userId) async {
     return true;
   } on PostgrestException catch (e) {
     if (e.code == '23505') return true; // already blocked
-    messenger.showSnackBar(SnackBar(content: Text('Could not block: ${e.message}')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('Could not block: {0}', {'0': e.message}))));
     return false;
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('Could not block: $e')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('Could not block: {0}', {'0': e}))));
     return false;
   }
 }

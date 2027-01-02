@@ -1,3 +1,4 @@
+import '../../core/i18n/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -9,6 +10,8 @@ import '../../core/widgets/ask_text.dart';
 import '../groups/group_shell.dart';
 import '../deadlines/add_deadline_screen.dart';
 import '../library/pick_group_screen.dart';
+import '../search/search_screen.dart';
+import '../settings/settings_screen.dart';
 import 'ai_tab.dart';
 
 class _GroupRow {
@@ -28,12 +31,19 @@ class _GroupRow {
 }
 
 class _Line {
-  const _Line({required this.title, required this.subtitle, this.url, this.assetPath});
+  const _Line({
+    required this.title,
+    required this.subtitle,
+    this.url,
+    this.assetPath,
+    this.body,
+  });
 
   final String title;
   final String subtitle;
   final String? url;
   final String? assetPath;
+  final String? body;
 }
 
 class _HomeData {
@@ -56,7 +66,7 @@ String _day(DateTime d) {
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
   ];
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  return '${days[d.weekday - 1]} ${d.day} ${months[d.month - 1]}';
+  return '${tr(days[d.weekday - 1])} ${d.day} ${tr(months[d.month - 1])}';
 }
 
 class HomeScreen extends StatefulWidget {
@@ -99,7 +109,7 @@ class _HomeScreenState extends State<HomeScreen> {
         .select('group_id, user_id, status, chat_last_read_at');
     final resources = await _sb
         .from('resources')
-        .select('id, group_id, title, resource_type, source_url, created_by, deleted_at')
+        .select('id, group_id, title, resource_type, source_url, created_by, body, deleted_at')
         .order('created_at', ascending: false)
         .limit(1000);
     final messages = await _sb
@@ -162,13 +172,14 @@ class _HomeScreenState extends State<HomeScreen> {
     for (final r in resources) {
       if (r['deleted_at'] != null || recent.length >= 50) continue;
       final id = r['id'] as String;
-      final who = names[r['created_by']] ?? 'Member';
+      final who = names[r['created_by']] ?? tr('Member');
       final where = paths.pathFor(id) ?? groupName[r['group_id']] ?? '';
       recent.add(_Line(
         title: r['title'] as String,
         subtitle: '${typeLabel(r['resource_type'] as String)} · $who · $where',
         url: r['source_url'] as String?,
         assetPath: assetBy[id],
+        body: r['body'] as String?,
       ));
     }
 
@@ -177,7 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _Line(
           title: d['title'] as String,
           subtitle: (d['kind'] == 'assignment'
-                  ? 'Due ${_day(DateTime.parse(d['due_at'] as String).toLocal())}'
+                  ? tr('Due {0}', {'0': _day(DateTime.parse(d['due_at'] as String).toLocal())})
                   : _day(DateTime.parse(d['due_at'] as String).toLocal())) +
               ' · ${groupName[d['group_id']] ?? ''}',
         ),
@@ -211,7 +222,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _createGroup() async {
     final name = await askText(context,
-        title: 'Create a group', label: 'Group name', action: 'Create');
+        title: tr('Create a group'), label: tr('Group name'), action: tr('Create'));
     if (name == null || name.length < 2) return;
     try {
       // The education level is fixed for now; a full form comes later.
@@ -219,35 +230,54 @@ class _HomeScreenState extends State<HomeScreen> {
           params: {'p_name': name, 'p_education_level': 'engineering'});
       if (mounted) _reload();
     } catch (e) {
-      _snack('Could not create the group: $e');
+      _snack(tr('Could not create the group: {0}', {'0': e}));
     }
   }
 
   Future<void> _joinGroup() async {
     final code = await askText(context,
-        title: 'Join with a code', label: 'Invite code', action: 'Join');
+        title: tr('Join with a code'), label: tr('Invite code'), action: tr('Join'));
     if (code == null || code.isEmpty) return;
     try {
       await _sb.rpc('join_group', params: {'p_token': code});
       if (mounted) _reload();
-      _snack('You joined the group.');
+      _snack(tr('You joined the group.'));
     } on PostgrestException catch (e) {
       _snack(e.message.contains('invalid or expired')
-          ? 'That invite is not valid or has expired.'
-          : 'Could not join: ${e.message}');
+          ? tr('That invite is not valid or has expired.')
+          : tr('Could not join: {0}', {'0': e.message}));
     } catch (e) {
-      _snack('Could not join: $e');
+      _snack(tr('Could not join: {0}', {'0': e}));
     }
   }
 
-  Widget get _logout => TextButton(
-        onPressed: () => _sb.auth.signOut(),
-        child: const Text('Log out'),
+  Widget get _headerActions => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: tr('Search'),
+            icon: const Icon(Icons.search),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(builder: (_) => const SearchScreen()),
+            ),
+          ),
+          IconButton(
+            tooltip: tr('Settings'),
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+            ),
+          ),
+          TextButton(
+            onPressed: () => _sb.auth.signOut(),
+            child: Text(tr('Log out')),
+          ),
+        ],
       );
 
   Future<void> _addDeadline(List<_GroupRow> groups) async {
     if (groups.isEmpty) {
-      _snack('Join or create a group first.');
+      _snack(tr('Join or create a group first.'));
       return;
     }
     final _GroupRow? pick = groups.length == 1
@@ -255,7 +285,7 @@ class _HomeScreenState extends State<HomeScreen> {
         : await showDialog<_GroupRow>(
             context: context,
             builder: (ctx) => SimpleDialog(
-              title: const Text('Which group?'),
+              title: Text(tr('Which group?')),
               children: [
                 for (final g in groups)
                   SimpleDialogOption(
@@ -279,7 +309,7 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute<bool>(builder: (_) => const PickGroupScreen()),
     );
     if (shared == true) {
-      _snack('Shared with the group.');
+      _snack(tr('Shared with the group.'));
       if (mounted) _reload();
     }
   }
@@ -292,28 +322,28 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              title: const Text('Create a group'),
+              title: Text(tr('Create a group')),
               onTap: () {
                 Navigator.pop(ctx);
                 _createGroup();
               },
             ),
             ListTile(
-              title: const Text('Join with a code'),
+              title: Text(tr('Join with a code')),
               onTap: () {
                 Navigator.pop(ctx);
                 _joinGroup();
               },
             ),
             ListTile(
-              title: const Text('Share something'),
+              title: Text(tr('Share something')),
               onTap: () {
                 Navigator.pop(ctx);
                 _shareSomething();
               },
             ),
             ListTile(
-              title: const Text('Log out'),
+              title: Text(tr('Log out')),
               onTap: () {
                 Navigator.pop(ctx);
                 _sb.auth.signOut();
@@ -331,9 +361,9 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Widget> _groupCards(_HomeData d) {
     if (d.groups.isEmpty) {
       return [
-        const Padding(
+        Padding(
           padding: EdgeInsets.symmetric(vertical: 24),
-          child: Text('No groups yet. Create one or join with a code.',
+          child: Text(tr('No groups yet. Create one or join with a code.'),
               style: TextStyle(color: AppColors.muted)),
         ),
       ];
@@ -352,12 +382,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(g.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
                               color: AppColors.ink)),
-                      Text('${g.members} members · ${g.resources} resources',
-                          style: const TextStyle(
+                      Text(tr('{0} members · {1} resources', {'0': g.members, '1': g.resources}),
+                          style: TextStyle(
                               fontSize: 13, color: AppColors.muted)),
                     ],
                   ),
@@ -372,9 +402,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _lineCard(_Line l) => _gap(
         AppCard(
-          onTap: (l.url != null || l.assetPath != null)
+          onTap: (l.url != null || l.assetPath != null || l.body != null)
               ? () => openResource(context,
-                  url: l.url, assetPath: l.assetPath, title: l.title)
+                  url: l.url, assetPath: l.assetPath, title: l.title, body: l.body)
               : null,
           child: Row(
             children: [
@@ -383,12 +413,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(l.title,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                             color: AppColors.ink)),
                     Text(l.subtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                             fontSize: 13, color: AppColors.muted)),
                   ],
                 ),
@@ -400,7 +430,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _emptyNote(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: Text(text, style: const TextStyle(color: AppColors.muted)),
+        child: Text(tr(text), style: TextStyle(color: AppColors.muted)),
       );
 
   Widget _page(_HomeData d) {
@@ -410,10 +440,10 @@ class _HomeScreenState extends State<HomeScreen> {
         return Column(
           children: [
             ScreenHeader(
-              title: 'Your groups',
+              title: tr('Your groups'),
               subtitle:
-                  '$n ${n == 1 ? 'group' : 'groups'} · ${d.unreadTotal} unread ${d.unreadTotal == 1 ? 'message' : 'messages'}',
-              trailing: _logout,
+                  tr('{0} groups · {1} unread messages', {'0': n, '1': d.unreadTotal}),
+              trailing: _headerActions,
             ),
             Expanded(
               child: ListView(
@@ -425,14 +455,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       const Expanded(child: SectionLabel('Upcoming')),
                       TextButton(
                         onPressed: () => _addDeadline(d.groups),
-                        child: const Text('Add'),
+                        child: Text(tr('Add')),
                       ),
                     ],
                   ),
-                  if (d.upcoming.isEmpty) _emptyNote('Nothing coming up.'),
+                  if (d.upcoming.isEmpty) _emptyNote(tr('Nothing coming up.')),
                   for (final u in d.upcoming) _lineCard(u),
                   const SectionLabel('Recently shared'),
-                  if (d.recent.isEmpty) _emptyNote('Nothing shared yet.'),
+                  if (d.recent.isEmpty) _emptyNote(tr('Nothing shared yet.')),
                   for (final r in d.recent.take(3)) _lineCard(r),
                 ],
               ),
@@ -440,7 +470,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
               child: AppButton(
-                  label: 'Create or join a group', onPressed: _showMenu),
+                  label: tr('Create or join a group'), onPressed: _showMenu),
             ),
           ],
         );
@@ -448,9 +478,9 @@ class _HomeScreenState extends State<HomeScreen> {
         return Column(
           children: [
             ScreenHeader(
-                title: 'Groups',
-                subtitle: '${d.groups.length} in total',
-                trailing: _logout),
+                title: tr('Groups'),
+                subtitle: tr('{0} in total', {'0': d.groups.length}),
+                trailing: _headerActions),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
@@ -460,7 +490,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
               child: AppButton(
-                  label: 'Create or join a group', onPressed: _showMenu),
+                  label: tr('Create or join a group'), onPressed: _showMenu),
             ),
           ],
         );
@@ -468,14 +498,14 @@ class _HomeScreenState extends State<HomeScreen> {
         return Column(
           children: [
             ScreenHeader(
-                title: 'Library',
-                subtitle: 'Everything shared in your groups',
-                trailing: _logout),
+                title: tr('Library'),
+                subtitle: tr('Everything shared in your groups'),
+                trailing: _headerActions),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                 children: [
-                  if (d.recent.isEmpty) _emptyNote('Nothing shared yet.'),
+                  if (d.recent.isEmpty) _emptyNote(tr('Nothing shared yet.')),
                   for (final r in d.recent) _lineCard(r),
                 ],
               ),
@@ -483,7 +513,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         );
       default:
-        return AiTab(trailing: _logout);
+        return AiTab(trailing: _headerActions);
     }
   }
 
@@ -503,7 +533,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   }
                   if (snap.hasError) {
                     return Center(
-                        child: Text('Could not load.\n${snap.error}',
+                        child: Text(tr('Could not load.\n{0}', {'0': snap.error}),
                             textAlign: TextAlign.center));
                   }
                   return _page(snap.data!);

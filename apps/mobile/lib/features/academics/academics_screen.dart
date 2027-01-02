@@ -1,3 +1,4 @@
+import '../../core/i18n/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -92,16 +93,16 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
       if (mounted) _reload();
     } on PostgrestException catch (e) {
       _snack(e.code == '42501'
-          ? 'You do not have permission to do that.'
-          : 'Could not save: ${e.message}');
+          ? tr('You do not have permission to do that.')
+          : tr('Could not save: {0}', {'0': e.message}));
     } catch (e) {
-      _snack('Could not save: $e');
+      _snack(tr('Could not save: {0}', {'0': e}));
     }
   }
 
   Future<void> _addPeriod(_AcademicsData d) async {
     final title = await askText(context,
-        title: 'Add ${d.labels['period']}', label: 'Name', action: 'Add');
+        title: tr('Add {0}', {'0': d.labels['period']}), label: tr('Name'), action: tr('Add'));
     if (title == null || title.isEmpty) return;
     await _save(() async {
       await _sb.from('academic_periods').insert({
@@ -115,7 +116,7 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
 
   Future<void> _addSubject(_AcademicsData d, String periodId) async {
     final name = await askText(context,
-        title: 'Add ${d.labels['subject']}', label: 'Name', action: 'Add');
+        title: tr('Add {0}', {'0': d.labels['subject']}), label: tr('Name'), action: tr('Add'));
     if (name == null || name.isEmpty) return;
     await _save(() async {
       await _sb.from('subjects').insert({
@@ -131,7 +132,7 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
         padding: const EdgeInsets.only(top: 8, bottom: 8),
         child: Text(
           text,
-          style: const TextStyle(
+          style: TextStyle(
               fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.muted),
         ),
       );
@@ -145,9 +146,9 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
     final rows = d.subjects.where((s) => s['period_id'] == periodId).toList();
     if (rows.isEmpty) {
       return [
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(bottom: 8),
-          child: Text('Nothing here yet.',
+          child: Text(tr('Nothing here yet.'),
               style: TextStyle(color: AppColors.muted)),
         ),
       ];
@@ -165,8 +166,8 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
                   groupName: widget.groupName,
                   subjectId: s['id'] as String,
                   subjectName: s['name'] as String,
-                  unitLabel: d.labels['unit'] ?? 'Unit',
-                  topicLabel: d.labels['topic'] ?? 'Topic',
+                  unitLabel: d.labels['unit'] ?? tr('Unit'),
+                  topicLabel: d.labels['topic'] ?? tr('Topic'),
                   canEdit: widget.canEdit,
                 ),
               ),
@@ -184,7 +185,7 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
       out.add(_heading('${d.labels['subject']}s'));
       out.addAll(_subjectTiles(d, periodId));
       if (widget.canEdit && periodId != null) {
-        out.add(_addButton('Add ${d.labels['subject']}',
+        out.add(_addButton(tr('Add {0}', {'0': d.labels['subject']}),
             () => _addSubject(d, periodId)));
       }
       return out;
@@ -192,9 +193,9 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
     if (d.periods.isEmpty) {
       out.add(Text(
         widget.canEdit
-            ? 'No ${d.labels['period']} yet. Add the first one.'
-            : 'The owner has not added anything yet.',
-        style: const TextStyle(color: AppColors.muted),
+            ? tr('No {0} yet. Add the first one.', {'0': d.labels['period']})
+            : tr('The owner has not added anything yet.'),
+        style: TextStyle(color: AppColors.muted),
       ));
     }
     for (final p in d.periods) {
@@ -202,13 +203,12 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
       out.add(_heading(p['title'] as String));
       out.addAll(_subjectTiles(d, pid));
       if (widget.canEdit) {
-        out.add(_addButton(
-            'Add ${d.labels['subject']}', () => _addSubject(d, pid)));
+        out.add(_addButton(tr('Add {0}', {'0': d.labels['subject']}), () => _addSubject(d, pid)));
       }
       out.add(const SizedBox(height: 12));
     }
     if (widget.canEdit) {
-      out.add(_addButton('Add ${d.labels['period']}', () => _addPeriod(d)));
+      out.add(_addButton(tr('Add {0}', {'0': d.labels['period']}), () => _addPeriod(d)));
     }
     return out;
   }
@@ -223,7 +223,7 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
           }
           if (snap.hasError) {
             return Center(
-                child: Text('Could not load academics.\n${snap.error}'));
+                child: Text(tr('Could not load academics.\n{0}', {'0': snap.error})));
           }
           return ListView(
             padding: const EdgeInsets.all(20),
@@ -234,7 +234,7 @@ class _AcademicsScreenState extends State<AcademicsScreen> {
     if (widget.embedded) return body;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Academics'),
+        title: Text(tr('Academics')),
         backgroundColor: AppColors.background,
         scrolledUnderElevation: 0,
       ),
@@ -252,10 +252,10 @@ class _RowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: AppColors.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: AppColors.border),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -264,7 +264,7 @@ class _RowCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           child: Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
                 color: AppColors.ink),

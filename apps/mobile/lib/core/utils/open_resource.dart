@@ -1,3 +1,4 @@
+import '../i18n/tr.dart';
 import 'package:flutter/material.dart';
 
 import '../../features/viewer/resource_viewer.dart';
@@ -5,15 +6,15 @@ import '../../features/viewer/resource_viewer.dart';
 String typeLabel(String type) {
   switch (type) {
     case 'pdf':
-      return 'PDF';
+      return tr('PDF');
     case 'image':
-      return 'Photo';
+      return tr('Photo');
     case 'video':
-      return 'Video';
+      return tr('Video');
     case 'link':
-      return 'Link';
+      return tr('Link');
     case 'note':
-      return 'Note';
+      return tr('Note');
     default:
       return type.isEmpty ? '' : type[0].toUpperCase() + type.substring(1);
   }
@@ -25,14 +26,16 @@ Future<void> openResource(
   String? url,
   String? assetPath,
   String? title,
+  String? body,
 }) async {
-  if (url == null && assetPath == null) return;
+  if (url == null && assetPath == null && body == null) return;
   await Navigator.of(context).push<void>(
     MaterialPageRoute<void>(
       builder: (_) => ResourceViewerScreen(
-        title: title ?? 'Viewer',
+        title: title ?? tr('Viewer'),
         url: url,
         assetPath: assetPath,
+        body: body,
       ),
     ),
   );

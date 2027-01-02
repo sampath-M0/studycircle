@@ -1,3 +1,4 @@
+import '../../core/i18n/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -83,16 +84,16 @@ class _SubjectScreenState extends State<SubjectScreen> {
       if (mounted) _reload();
     } on PostgrestException catch (e) {
       _snack(e.code == '42501'
-          ? 'You do not have permission to do that.'
-          : 'Could not save: ${e.message}');
+          ? tr('You do not have permission to do that.')
+          : tr('Could not save: {0}', {'0': e.message}));
     } catch (e) {
-      _snack('Could not save: $e');
+      _snack(tr('Could not save: {0}', {'0': e}));
     }
   }
 
   Future<void> _addUnit(_SubjectData d) async {
     final title = await askText(context,
-        title: 'Add ${widget.unitLabel}', label: 'Title', action: 'Add');
+        title: tr('Add {0}', {'0': widget.unitLabel}), label: tr('Title'), action: tr('Add'));
     if (title == null || title.isEmpty) return;
     var next = 1;
     for (final u in d.units) {
@@ -112,7 +113,7 @@ class _SubjectScreenState extends State<SubjectScreen> {
 
   Future<void> _addTopic(String unitId) async {
     final title = await askText(context,
-        title: 'Add ${widget.topicLabel}', label: 'Title', action: 'Add');
+        title: tr('Add {0}', {'0': widget.topicLabel}), label: tr('Title'), action: tr('Add'));
     if (title == null || title.isEmpty) return;
     await _save(() async {
       await _sb.from('topics').insert({
@@ -131,7 +132,7 @@ class _SubjectScreenState extends State<SubjectScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.card,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
       ),
@@ -140,14 +141,14 @@ class _SubjectScreenState extends State<SubjectScreen> {
         child: ExpansionTile(
           title: Text(
             '${widget.unitLabel} ${u['unit_number']}: ${u['title']}',
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
                 color: AppColors.ink),
           ),
           subtitle: Text(
-            '$count ${widget.topicLabel.toLowerCase()}${count == 1 ? '' : 's'}',
-            style: const TextStyle(color: AppColors.muted),
+            tr('{0} topics', {'0': count}),
+            style: TextStyle(color: AppColors.muted),
           ),
           children: [
             for (final t in topics)
@@ -174,7 +175,7 @@ class _SubjectScreenState extends State<SubjectScreen> {
                   padding: const EdgeInsets.only(left: 8, bottom: 8),
                   child: TextButton(
                     onPressed: () => _addTopic(id),
-                    child: Text('Add ${widget.topicLabel}'),
+                    child: Text(tr('Add {0}', {'0': widget.topicLabel})),
                   ),
                 ),
               ),
@@ -199,7 +200,7 @@ class _SubjectScreenState extends State<SubjectScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError) {
-            return Center(child: Text('Could not load.\n${snap.error}'));
+            return Center(child: Text(tr('Could not load.\n{0}', {'0': snap.error})));
           }
           final d = snap.data!;
           return ListView(
@@ -208,9 +209,9 @@ class _SubjectScreenState extends State<SubjectScreen> {
               if (d.units.isEmpty)
                 Text(
                   widget.canEdit
-                      ? 'No ${widget.unitLabel.toLowerCase()}s yet. Add the first one.'
-                      : 'Nothing has been added yet.',
-                  style: const TextStyle(color: AppColors.muted),
+                      ? tr('No {0}s yet. Add the first one.', {'0': widget.unitLabel.toLowerCase()})
+                      : tr('Nothing has been added yet.'),
+                  style: TextStyle(color: AppColors.muted),
                 ),
               for (final u in d.units) _unitCard(d, u),
               if (widget.canEdit)
@@ -218,7 +219,7 @@ class _SubjectScreenState extends State<SubjectScreen> {
                   alignment: Alignment.centerLeft,
                   child: TextButton(
                     onPressed: () => _addUnit(d),
-                    child: Text('Add ${widget.unitLabel}'),
+                    child: Text(tr('Add {0}', {'0': widget.unitLabel})),
                   ),
                 ),
             ],

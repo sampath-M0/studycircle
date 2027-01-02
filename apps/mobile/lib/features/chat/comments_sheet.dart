@@ -1,3 +1,4 @@
+import '../../core/i18n/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -66,7 +67,7 @@ class _CommentsSheetState extends State<CommentsSheet> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Could not post: $e')));
+            .showSnackBar(SnackBar(content: Text(tr('Could not post: {0}', {'0': e}))));
       }
     }
   }
@@ -79,11 +80,11 @@ class _CommentsSheetState extends State<CommentsSheet> {
         height: 420,
         child: Column(
           children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text('Comments',
+                child: Text(tr('Comments'),
                     style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
@@ -99,8 +100,8 @@ class _CommentsSheetState extends State<CommentsSheet> {
                   }
                   final items = snap.data ?? const <Map<String, dynamic>>[];
                   if (items.isEmpty) {
-                    return const Center(
-                      child: Text('No comments yet.',
+                    return Center(
+                      child: Text(tr('No comments yet.'),
                           style: TextStyle(color: AppColors.muted)),
                     );
                   }
@@ -113,8 +114,8 @@ class _CommentsSheetState extends State<CommentsSheet> {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(widget.names[c['user_id']] ?? 'Member',
-                              style: const TextStyle(
+                          Text(widget.names[c['user_id']] ?? tr('Member'),
+                              style: TextStyle(
                                   color: AppColors.muted, fontSize: 13)),
                           Text(c['body'] as String,
                               style: const TextStyle(fontSize: 15)),
@@ -133,13 +134,13 @@ class _CommentsSheetState extends State<CommentsSheet> {
                     child: TextField(
                       controller: _controller,
                       decoration: InputDecoration(
-                        hintText: 'Add a comment',
+                        hintText: tr('Add a comment'),
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 14),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(22),
-                          borderSide: const BorderSide(color: chipBorder),
+                          borderSide: BorderSide(color: AppColors.chipBorder),
                         ),
                       ),
                     ),
@@ -147,7 +148,7 @@ class _CommentsSheetState extends State<CommentsSheet> {
                   const SizedBox(width: 8),
                   SizedBox(
                     width: 80,
-                    child: AppButton(label: 'Post', onPressed: _post),
+                    child: AppButton(label: tr('Post'), onPressed: _post),
                   ),
                 ],
               ),

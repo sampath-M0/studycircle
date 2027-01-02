@@ -1,13 +1,32 @@
 import 'package:flutter/material.dart';
 
-/// Colours copied from the StudyCircle design canvas.
+/// The StudyCircle palette. [dark] is switched by the theme controller.
 class AppColors {
-  static const ink = Color(0xFF151A2D);
-  static const muted = Color(0xFF5B6478);
-  static const accent = Color(0xFF3A5BFF);
-  static const accentDark = Color(0xFF2F4AD6);
-  static const accentTint = Color(0xFFE8ECFF);
-  static const border = Color(0xFFE3E6EF);
-  static const background = Color(0xFFF6F7FB);
-  static const error = Color(0xFFB3261E);
+  static bool dark = false;
+
+  static const wine = Color(0xFF660033);
+  static const pink = Color(0xFFE673AC);
+  static const green = Color(0xFF469110);
+  static const forest = Color(0xFF00520A);
+  static const cream = Color(0xFFF7E6CA);
+  static const sand = Color(0xFFE8D59E);
+  static const rose = Color(0xFFD9BBB0);
+  static const taupe = Color(0xFFAD9C8E);
+
+  static Color _pick(Color light, Color night) => dark ? night : light;
+
+  static Color get ink => _pick(wine, cream);
+  static Color get muted => _pick(forest, taupe);
+  static Color get accent => _pick(wine, pink);
+  static Color get onAccent => _pick(cream, const Color(0xFF17131A));
+  static Color get accentDark => _pick(wine, pink);
+  static Color get accentTint => _pick(rose, const Color(0xFF3A2E38));
+  static Color get border => _pick(taupe, const Color(0xFF3D353E));
+  static Color get chipBorder => _pick(taupe, const Color(0xFF554A55));
+  static Color get selectedTint => accentTint;
+  static Color get background => _pick(cream, const Color(0xFF141116));
+  static Color get card => _pick(sand, const Color(0xFF201B22));
+  static Color get highlight => _pick(green, pink);
+  static Color get error => _pick(const Color(0xFFB3261E), const Color(0xFFFF8A80));
+  static Color get preview => _pick(forest, const Color(0xFF3A2E38));
 }

@@ -1,3 +1,4 @@
+import '../../core/i18n/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -5,6 +6,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../../core/widgets/moderation.dart';
+import '../../core/widgets/user_avatar.dart';
+import '../profile/profile_screen.dart';
+import '../profile/profile_sheet.dart';
 import 'reports_screen.dart';
 
 class _Member {
@@ -12,11 +16,13 @@ class _Member {
     required this.userId,
     required this.name,
     required this.role,
+    this.avatarPath,
   });
 
   final String userId;
   final String name;
   final String role;
+  final String? avatarPath;
 }
 
 class _Info {
@@ -79,9 +85,13 @@ class _MembersTabState extends State<MembersTab> {
         .from('group_members')
         .select('user_id, role, status')
         .eq('group_id', gid);
-    final profiles = await _sb.from('profiles').select('id, display_name');
+    final profiles =
+        await _sb.from('profiles').select('id, display_name, avatar_path');
     final names = {
       for (final p in profiles) p['id'] as String: p['display_name'] as String,
+    };
+    final avatars = {
+      for (final p in profiles) p['id'] as String: p['avatar_path'] as String?,
     };
     const order = {'owner': 0, 'admin': 1, 'member': 2};
     final members = [
@@ -89,8 +99,9 @@ class _MembersTabState extends State<MembersTab> {
         if (r['status'] == 'active')
           _Member(
             userId: r['user_id'] as String,
-            name: names[r['user_id']] ?? 'Member',
+            name: names[r['user_id']] ?? tr('Member'),
             role: r['role'] as String,
+            avatarPath: avatars[r['user_id']],
           ),
     ]..sort((a, b) => (order[a.role] ?? 3).compareTo(order[b.role] ?? 3));
     final group = await _sb
@@ -123,27 +134,30 @@ class _MembersTabState extends State<MembersTab> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+                title: Text(tr('View profile')),
+                onTap: () => Navigator.pop(ctx, 'profile')),
             if (_isOwner && m.role != 'owner')
               ListTile(
-                  title: const Text('Make owner'),
+                  title: Text(tr('Make owner')),
                   onTap: () => Navigator.pop(ctx, 'owner')),
             if (_isOwner && m.role != 'admin')
               ListTile(
-                  title: const Text('Make admin'),
+                  title: Text(tr('Make admin')),
                   onTap: () => Navigator.pop(ctx, 'admin')),
             if (_isOwner && m.role != 'member')
               ListTile(
-                  title: const Text('Make member'),
+                  title: Text(tr('Make member')),
                   onTap: () => Navigator.pop(ctx, 'member')),
             if (canRemove)
               ListTile(
-                  title: const Text('Remove from group'),
+                  title: Text(tr('Remove from group')),
                   onTap: () => Navigator.pop(ctx, 'remove')),
             ListTile(
-                title: const Text('Report'),
+                title: Text(tr('Report')),
                 onTap: () => Navigator.pop(ctx, 'report')),
             ListTile(
-                title: Text('Block ${m.name}'),
+                title: Text(tr('Block {0}', {'0': m.name})),
                 onTap: () => Navigator.pop(ctx, 'block')),
           ],
         ),
@@ -163,25 +177,27 @@ class _MembersTabState extends State<MembersTab> {
           _reload();
         case 'remove':
           final yes = await confirmDialog(context,
-              title: 'Remove ${m.name}?',
-              message: 'They lose access to this group straight away.',
-              action: 'Remove');
+              title: tr('Remove {0}?', {'0': m.name}),
+              message: tr('They lose access to this group straight away.'),
+              action: tr('Remove'));
           if (!yes) return;
           await _sb.rpc('remove_member',
               params: {'p_group': widget.groupId, 'p_user': m.userId});
           _reload();
+        case 'profile':
+          await showProfileSheet(context, userId: m.userId, role: m.role);
         case 'report':
           await showReportSheet(context,
               groupId: widget.groupId, targetType: 'user', targetId: m.userId);
         case 'block':
           if (await blockUser(context, m.userId)) {
-            _snack('Blocked. You will not see their messages.');
+            _snack(tr('Blocked. You will not see their messages.'));
           }
       }
     } on PostgrestException catch (e) {
       _snack(e.message);
     } catch (e) {
-      _snack('Could not do that: $e');
+      _snack(tr('Could not do that: {0}', {'0': e}));
     }
   }
 
@@ -192,7 +208,7 @@ class _MembersTabState extends State<MembersTab> {
           .update({'members_can_edit_structure': value}).eq('id', widget.groupId);
       _reload();
     } catch (e) {
-      _snack('Could not change the setting: $e');
+      _snack(tr('Could not change the setting: {0}', {'0': e}));
     }
   }
 
@@ -204,7 +220,7 @@ class _MembersTabState extends State<MembersTab> {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Invite code'),
+          title: Text(tr('Invite code')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,8 +230,8 @@ class _MembersTabState extends State<MembersTab> {
                 style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
               ),
               const SizedBox(height: 12),
-              const Text(
-                'Valid for 7 days. Share it only with people you trust.',
+              Text(
+                tr('Valid for 7 days. Share it only with people you trust.'),
                 style: TextStyle(color: AppColors.muted),
               ),
             ],
@@ -223,75 +239,82 @@ class _MembersTabState extends State<MembersTab> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Close'),
+              child: Text(tr('Close')),
             ),
             FilledButton(
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: token));
                 if (ctx.mounted) Navigator.pop(ctx);
               },
-              child: const Text('Copy and close'),
+              child: Text(tr('Copy and close')),
             ),
           ],
         ),
       );
     } catch (e) {
-      _snack('Could not create the invite: $e');
+      _snack(tr('Could not create the invite: {0}', {'0': e}));
     }
   }
 
   Future<void> _leave() async {
     final yes = await confirmDialog(context,
-        title: 'Leave this group?',
-        message: 'You can join again later with a new invite code.',
-        action: 'Leave');
+        title: tr('Leave this group?'),
+        message: tr('You can join again later with a new invite code.'),
+        action: tr('Leave'));
     if (!yes) return;
     try {
       await _sb.rpc('leave_group', params: {'p_group': widget.groupId});
       if (mounted) Navigator.of(context).pop();
     } on PostgrestException catch (e) {
       _snack(e.message.contains('at least one owner')
-          ? 'Make someone else an owner before you leave.'
+          ? tr('Make someone else an owner before you leave.')
           : e.message);
     } catch (e) {
-      _snack('Could not leave: $e');
+      _snack(tr('Could not leave: {0}', {'0': e}));
     }
   }
 
   Future<void> _deleteGroup() async {
     final yes = await confirmDialog(context,
-        title: 'Delete this group?',
-        message: 'Everyone loses access to its chat, files and study map.',
-        action: 'Delete');
+        title: tr('Delete this group?'),
+        message: tr('Everyone loses access to its chat, files and study map.'),
+        action: tr('Delete'));
     if (!yes) return;
     try {
       await _sb.rpc('delete_group', params: {'p_group': widget.groupId});
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
-      _snack('Could not delete the group: $e');
+      _snack(tr('Could not delete the group: {0}', {'0': e}));
     }
+  }
+
+  Future<void> _openMyProfile() async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => const ProfileScreen()),
+    );
+    if (mounted) _reload();
   }
 
   Widget _memberCard(_Member m) {
     final me = m.userId == _me;
     return AppCard(
-      onTap: me ? null : () => _memberActions(m),
+      onTap: me ? _openMyProfile : () => _memberActions(m),
       child: Row(
         children: [
-          AppAvatar(initialsOf(m.name)),
+          UserAvatar(name: m.name, avatarPath: m.avatarPath),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              '${m.name}${me ? ' (you)' : ''}',
-              style: const TextStyle(
+              '${m.name}${me ? ' (${tr('you')})' : ''}',
+              style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: AppColors.ink),
             ),
           ),
           Text(
-            m.role[0].toUpperCase() + m.role.substring(1),
-            style: const TextStyle(fontSize: 13, color: AppColors.muted),
+            tr(m.role[0].toUpperCase() + m.role.substring(1)),
+            style: TextStyle(fontSize: 13, color: AppColors.muted),
           ),
         ],
       ),
@@ -307,7 +330,7 @@ class _MembersTabState extends State<MembersTab> {
           return const Center(child: CircularProgressIndicator());
         }
         if (snap.hasError) {
-          return Center(child: Text('Could not load.\n${snap.error}'));
+          return Center(child: Text(tr('Could not load.\n{0}', {'0': snap.error})));
         }
         final info = snap.data!;
         return ListView(
@@ -324,9 +347,9 @@ class _MembersTabState extends State<MembersTab> {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 child: SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Members can edit the study map',
+                  title: Text(tr('Members can edit the study map'),
                       style: TextStyle(fontSize: 15)),
-                  subtitle: const Text('Otherwise only owners and admins can',
+                  subtitle: Text(tr('Otherwise only owners and admins can'),
                       style: TextStyle(fontSize: 13, color: AppColors.muted)),
                   value: info.membersCanEdit,
                   onChanged: _setMembersCanEdit,
@@ -335,8 +358,8 @@ class _MembersTabState extends State<MembersTab> {
               const SizedBox(height: 12),
               AppButton(
                 label: info.openReports > 0
-                    ? 'Reports (${info.openReports})'
-                    : 'Reports',
+                    ? tr('Reports ({0})', {'0': info.openReports})
+                    : tr('Reports'),
                 onPressed: () async {
                   await Navigator.of(context).push<void>(
                     MaterialPageRoute<void>(
@@ -347,14 +370,14 @@ class _MembersTabState extends State<MembersTab> {
                 },
               ),
               const SizedBox(height: 12),
-              AppButton(label: 'Create invite code', onPressed: _createInvite),
+              AppButton(label: tr('Create invite code'), onPressed: _createInvite),
             ],
             const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
                 onPressed: _leave,
-                child: const Text('Leave group'),
+                child: Text(tr('Leave group')),
               ),
             ),
             if (_isOwner)
@@ -362,7 +385,7 @@ class _MembersTabState extends State<MembersTab> {
                 alignment: Alignment.centerLeft,
                 child: TextButton(
                   onPressed: _deleteGroup,
-                  child: const Text('Delete group',
+                  child: Text(tr('Delete group'),
                       style: TextStyle(color: AppColors.error)),
                 ),
               ),

@@ -1,3 +1,4 @@
+import '../../core/i18n/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -59,7 +60,7 @@ class _AddDeadlineScreenState extends State<AddDeadlineScreen> {
     final title = _title.text.trim();
     final due = _due;
     if (title.isEmpty || due == null) {
-      setState(() => _error = 'Add a title and pick a date.');
+      setState(() => _error = tr('Add a title and pick a date.'));
       return;
     }
     setState(() {
@@ -79,7 +80,7 @@ class _AddDeadlineScreenState extends State<AddDeadlineScreen> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = 'Could not save: $e';
+          _error = tr('Could not save: {0}', {'0': e});
         });
       }
     }
@@ -93,10 +94,10 @@ class _AddDeadlineScreenState extends State<AddDeadlineScreen> {
         child: Column(
           children: [
             ScreenHeader(
-              title: 'Add to ${widget.groupName}',
-              subtitle: 'Everyone in the group will see it',
+              title: tr('Add to {0}', {'0': widget.groupName}),
+              subtitle: tr('Everyone in the group will see it'),
               leading: IconButton(
-                tooltip: 'Back',
+                tooltip: tr('Back'),
                 icon: const Icon(Icons.arrow_back),
                 onPressed: () => Navigator.of(context).pop(),
               ),
@@ -109,7 +110,7 @@ class _AddDeadlineScreenState extends State<AddDeadlineScreen> {
                     spacing: 8,
                     children: [
                       AppChip(
-                        label: 'Assignment',
+                        label: tr('Assignment'),
                         selected: _kind == 'assignment',
                         onTap: () {
                           setState(() {
@@ -118,7 +119,7 @@ class _AddDeadlineScreenState extends State<AddDeadlineScreen> {
                         },
                       ),
                       AppChip(
-                        label: 'Exam',
+                        label: tr('Exam'),
                         selected: _kind == 'exam',
                         onTap: () {
                           setState(() {
@@ -133,12 +134,12 @@ class _AddDeadlineScreenState extends State<AddDeadlineScreen> {
                     controller: _title,
                     textCapitalization: TextCapitalization.sentences,
                     decoration: InputDecoration(
-                      labelText: 'Title (for example DAA assignment 2)',
+                      labelText: tr('Title (for example DAA assignment 2)'),
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: AppColors.card,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: chipBorder),
+                        borderSide: BorderSide(color: AppColors.chipBorder),
                       ),
                     ),
                   ),
@@ -147,7 +148,7 @@ class _AddDeadlineScreenState extends State<AddDeadlineScreen> {
                     alignment: Alignment.centerLeft,
                     child: AppChip(
                       label: due == null
-                          ? 'Pick date and time'
+                          ? tr('Pick date and time')
                           : '${due.day}/${due.month}/${due.year}  ${_two(due.hour)}:${_two(due.minute)}',
                       selected: due != null,
                       onTap: _pickDate,
@@ -157,7 +158,7 @@ class _AddDeadlineScreenState extends State<AddDeadlineScreen> {
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
                       child: Text(_error!,
-                          style: const TextStyle(color: AppColors.error)),
+                          style: TextStyle(color: AppColors.error)),
                     ),
                 ],
               ),
@@ -165,7 +166,7 @@ class _AddDeadlineScreenState extends State<AddDeadlineScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
               child: AppButton(
-                label: _busy ? 'Saving…' : 'Save',
+                label: _busy ? tr('Saving…') : tr('Save'),
                 onPressed: _busy ? null : _save,
               ),
             ),

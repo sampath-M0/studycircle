@@ -1,3 +1,4 @@
+import '../../core/i18n/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -11,10 +12,16 @@ import 'members_tab.dart';
 /// A group: title, member count, and the tab row (Chat, Academics, Library,
 /// AI, Members) exactly as in the design.
 class GroupShell extends StatefulWidget {
-  const GroupShell({super.key, required this.groupId, required this.groupName});
+  const GroupShell({
+    super.key,
+    required this.groupId,
+    required this.groupName,
+    this.initialTab = 0,
+  });
 
   final String groupId;
   final String groupName;
+  final int initialTab; // 0 Chat, 1 Academics, 2 Library, 3 AI, 4 Members
 
   @override
   State<GroupShell> createState() => _GroupShellState();
@@ -33,6 +40,7 @@ class _GroupShellState extends State<GroupShell> {
   @override
   void initState() {
     super.initState();
+    _tab = widget.initialTab;
     _loadInfo();
   }
 
@@ -81,9 +89,9 @@ class _GroupShellState extends State<GroupShell> {
           children: [
             ScreenHeader(
               title: widget.groupName,
-              subtitle: '$_members ${_members == 1 ? 'member' : 'members'} · Private',
+              subtitle: tr('{0} members · Private', {'0': _members}),
               leading: IconButton(
-                tooltip: 'Back',
+                tooltip: tr('Back'),
                 icon: const Icon(Icons.arrow_back),
                 onPressed: () => Navigator.of(context).pop(),
               ),
@@ -120,7 +128,7 @@ class _GroupShellState extends State<GroupShell> {
                           groupName: widget.groupName,
                           embedded: true,
                         ),
-                        const AiTab(embedded: true),
+                        AiTab(embedded: true, groupId: widget.groupId),
                         MembersTab(
                           groupId: widget.groupId,
                           myRole: _myRole,

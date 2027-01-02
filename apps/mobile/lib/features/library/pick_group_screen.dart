@@ -1,3 +1,4 @@
+import '../../core/i18n/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -44,7 +45,7 @@ class _PickGroupScreenState extends State<PickGroupScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Share to which group?'),
+        title: Text(tr('Share to which group?')),
         backgroundColor: AppColors.background,
         scrolledUnderElevation: 0,
       ),
@@ -55,12 +56,12 @@ class _PickGroupScreenState extends State<PickGroupScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.hasError) {
-            return Center(child: Text('Could not load.\n${snap.error}'));
+            return Center(child: Text(tr('Could not load.\n{0}', {'0': snap.error})));
           }
           final groups = snap.data!;
           if (groups.isEmpty) {
-            return const Center(
-              child: Text('Join or create a group first.',
+            return Center(
+              child: Text(tr('Join or create a group first.'),
                   style: TextStyle(color: AppColors.muted)),
             );
           }
@@ -71,10 +72,10 @@ class _PickGroupScreenState extends State<PickGroupScreen> {
             itemBuilder: (_, i) {
               final g = groups[i];
               return Material(
-                color: Colors.white,
+                color: AppColors.card,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
-                  side: const BorderSide(color: AppColors.border),
+                  side: BorderSide(color: AppColors.border),
                 ),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(16),
@@ -83,7 +84,7 @@ class _PickGroupScreenState extends State<PickGroupScreen> {
                     padding: const EdgeInsets.all(16),
                     child: Text(
                       g['name'] as String,
-                      style: const TextStyle(
+                      style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                           color: AppColors.ink),

@@ -1,3 +1,4 @@
+import '../../core/i18n/tr.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -11,12 +12,14 @@ class _TopicItem {
     required this.type,
     required this.url,
     required this.assetPath,
+    required this.body,
   });
 
   final String title;
   final String type;
   final String? url;
   final String? assetPath;
+  final String? body;
 }
 
 /// Everything shared in one topic, plus a button to share more right here.
@@ -61,7 +64,7 @@ class _TopicScreenState extends State<TopicScreen> {
     if (ids.isEmpty) return [];
     final resources = await _sb
         .from('resources')
-        .select('id, title, resource_type, source_url, deleted_at')
+        .select('id, title, resource_type, source_url, body, deleted_at')
         .eq('group_id', widget.groupId)
         .order('created_at', ascending: false);
     final assets = await _sb
@@ -81,6 +84,7 @@ class _TopicScreenState extends State<TopicScreen> {
             type: r['resource_type'] as String,
             url: r['source_url'] as String?,
             assetPath: assetBy[r['id'] as String],
+            body: r['body'] as String?,
           ),
     ];
   }
@@ -108,19 +112,19 @@ class _TopicScreenState extends State<TopicScreen> {
 
   Future<void> _open(_TopicItem item) async {
     await openResource(context,
-        url: item.url, assetPath: item.assetPath, title: item.title);
+        url: item.url, assetPath: item.assetPath, title: item.title, body: item.body);
   }
 
   String _typeLabel(String type) {
     switch (type) {
       case 'pdf':
-        return 'PDF';
+        return tr('PDF');
       case 'image':
-        return 'Photo';
+        return tr('Photo');
       case 'video':
-        return 'Video';
+        return tr('Video');
       case 'link':
-        return 'Link';
+        return tr('Link');
       default:
         return type.isEmpty ? '' : type[0].toUpperCase() + type.substring(1);
     }
@@ -147,13 +151,13 @@ class _TopicScreenState extends State<TopicScreen> {
                   }
                   if (snap.hasError) {
                     return Center(
-                        child: Text('Could not load.\n${snap.error}'));
+                        child: Text(tr('Could not load.\n{0}', {'0': snap.error})));
                   }
                   final items = snap.data!;
                   if (items.isEmpty) {
-                    return const Center(
+                    return Center(
                       child: Text(
-                        'Nothing here yet. Tap Share here to add the first one.',
+                        tr('Nothing here yet. Tap Share here to add the first one.'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: AppColors.muted),
                       ),
@@ -165,10 +169,10 @@ class _TopicScreenState extends State<TopicScreen> {
                     itemBuilder: (_, i) {
                       final item = items[i];
                       return Material(
-                        color: Colors.white,
+                        color: AppColors.card,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
-                          side: const BorderSide(color: AppColors.border),
+                          side: BorderSide(color: AppColors.border),
                         ),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(16),
@@ -180,7 +184,7 @@ class _TopicScreenState extends State<TopicScreen> {
                               children: [
                                 Text(
                                   item.title,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w700,
                                       color: AppColors.ink),
@@ -188,7 +192,7 @@ class _TopicScreenState extends State<TopicScreen> {
                                 const SizedBox(height: 4),
                                 Text(
                                   _typeLabel(item.type),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                       color: AppColors.muted, fontSize: 13),
                                 ),
                               ],
@@ -207,7 +211,7 @@ class _TopicScreenState extends State<TopicScreen> {
               height: 48,
               child: FilledButton(
                 onPressed: _shareHere,
-                child: const Text('Share here'),
+                child: Text(tr('Share here')),
               ),
             ),
           ],

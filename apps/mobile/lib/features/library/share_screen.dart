@@ -1,3 +1,4 @@
+import '../../core/i18n/tr.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -168,7 +169,7 @@ class _ShareScreenState extends State<ShareScreen> {
     final limit = _mode == 'video' ? _maxVideoBytes : _maxFileBytes;
     if (size > limit) {
       setState(() => _error =
-          'That file is bigger than ${limit ~/ (1024 * 1024)} MB. For a longer video, share a YouTube link.');
+          tr('That file is bigger than {0} MB. For a longer video, share a YouTube link.', {'0': limit ~/ (1024 * 1024)}));
       return;
     }
     setState(() {
@@ -194,7 +195,7 @@ class _ShareScreenState extends State<ShareScreen> {
   Future<String> _shareLink() async {
     final link = parseLink(_url.text);
     if (link == null) {
-      throw _InputError('Enter a valid web address, like youtube.com/...');
+      throw _InputError(tr('Enter a valid web address, like youtube.com/...'));
     }
     final typed = _title.text.trim();
     final fallback = link.url.length > 200 ? link.url.substring(0, 200) : link.url;
@@ -212,7 +213,7 @@ class _ShareScreenState extends State<ShareScreen> {
     final title = _title.text.trim();
     final text = _body.text.trim();
     if (title.isEmpty || text.isEmpty) {
-      throw _InputError('Give the note a title and some text.');
+      throw _InputError(tr('Give the note a title and some text.'));
     }
     return _createResource({
       'resource_type': 'note',
@@ -225,17 +226,17 @@ class _ShareScreenState extends State<ShareScreen> {
     final file = _picked;
     if (file == null) {
       throw _InputError(_mode == 'photo'
-          ? 'Choose a photo first.'
+          ? tr('Choose a photo first.')
           : _mode == 'video'
-              ? 'Choose a video first.'
-              : 'Choose a PDF first.');
+              ? tr('Choose a video first.')
+              : tr('Choose a PDF first.'));
     }
     final ext =
         file.name.contains('.') ? file.name.split('.').last.toLowerCase() : '';
     final mime = _mimeByExtension[ext];
     if (mime == null) {
       throw _InputError(
-          'Only PDF, JPG, PNG, WebP, MP4, MOV and WebM files are allowed.');
+          tr('Only PDF, JPG, PNG, WebP, MP4, MOV and WebM files are allowed.'));
     }
     final typed = _title.text.trim();
     final name = file.name.length > 200 ? file.name.substring(0, 200) : file.name;
@@ -328,13 +329,13 @@ class _ShareScreenState extends State<ShareScreen> {
     } on PostgrestException catch (e) {
       if (mounted) {
         setState(() => _error = e.code == '23505'
-            ? 'This link was already shared in this group.'
-            : 'Could not share: ${e.message}');
+            ? tr('This link was already shared in this group.')
+            : tr('Could not share: {0}', {'0': e.message}));
       }
     } on StorageException catch (e) {
-      if (mounted) setState(() => _error = 'Upload failed: ${e.message}');
+      if (mounted) setState(() => _error = tr('Upload failed: {0}', {'0': e.message}));
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not share: $e');
+      if (mounted) setState(() => _error = tr('Could not share: {0}', {'0': e}));
     } finally {
       if (mounted) {
         setState(() {
@@ -347,14 +348,14 @@ class _ShareScreenState extends State<ShareScreen> {
   InputDecoration _field(String label) => InputDecoration(
         labelText: label,
         filled: true,
-        fillColor: Colors.white,
+        fillColor: AppColors.card,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: chipBorder),
+          borderSide: BorderSide(color: AppColors.chipBorder),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: chipBorder),
+          borderSide: BorderSide(color: AppColors.chipBorder),
         ),
       );
 
@@ -375,7 +376,7 @@ class _ShareScreenState extends State<ShareScreen> {
       return TextField(
         controller: _url,
         keyboardType: TextInputType.url,
-        decoration: _field('Link (YouTube or any website)'),
+        decoration: _field(tr('Link (YouTube or any website)')),
       );
     }
     if (_mode == 'note') {
@@ -384,7 +385,7 @@ class _ShareScreenState extends State<ShareScreen> {
         minLines: 5,
         maxLines: 10,
         textCapitalization: TextCapitalization.sentences,
-        decoration: _field('Write your note'),
+        decoration: _field(tr('Write your note')),
       );
     }
     final file = _picked;
@@ -398,13 +399,13 @@ class _ShareScreenState extends State<ShareScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(file.name,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                         color: AppColors.ink)),
                 Text(
-                  '${(_pickedSize / (1024 * 1024)).toStringAsFixed(1)} MB · private storage',
-                  style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                  tr('{0} MB · private storage', {'0': (_pickedSize / (1024 * 1024)).toStringAsFixed(1)}),
+                  style: TextStyle(fontSize: 13, color: AppColors.muted),
                 ),
               ],
             ),
@@ -414,7 +415,7 @@ class _ShareScreenState extends State<ShareScreen> {
         Align(
           alignment: Alignment.centerLeft,
           child: AppChip(
-            label: file == null ? 'Choose a $label' : 'Choose a different $label',
+            label: file == null ? tr('Choose a {0}', {'0': label}) : tr('Choose a different {0}', {'0': label}),
             onTap: _busy ? null : _pickFile,
           ),
         ),
@@ -448,7 +449,7 @@ class _ShareScreenState extends State<ShareScreen> {
               ),
             ),
             if (selected)
-              const Text('Selected',
+              Text(tr('Selected'),
                   style: TextStyle(
                       fontSize: 13,
                       color: AppColors.accentDark,
@@ -532,17 +533,17 @@ class _ShareScreenState extends State<ShareScreen> {
               return const Center(child: CircularProgressIndicator());
             }
             if (snap.hasError) {
-              return Center(child: Text('Could not load.\n${snap.error}'));
+              return Center(child: Text(tr('Could not load.\n{0}', {'0': snap.error})));
             }
             final t = snap.data!;
             final rows = _treeRows(t);
             return Column(
               children: [
                 ScreenHeader(
-                  title: 'Share to ${widget.groupName}',
-                  subtitle: 'All ${t.members} members will see it',
+                  title: tr('Share to {0}', {'0': widget.groupName}),
+                  subtitle: tr('All {0} members will see it', {'0': t.members}),
                   leading: IconButton(
-                    tooltip: 'Back',
+                    tooltip: tr('Back'),
                     icon: const Icon(Icons.arrow_back),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
@@ -568,16 +569,16 @@ class _ShareScreenState extends State<ShareScreen> {
                       TextField(
                         controller: _title,
                         decoration: _field(
-                            _mode == 'note' ? 'Title' : 'Title (optional)'),
+                            _mode == 'note' ? tr('Title') : tr('Title (optional)')),
                       ),
                       const SectionLabel('Where does it belong?'),
                       AppCard(
                         padding: const EdgeInsets.all(8),
                         child: rows.isEmpty
-                            ? const Padding(
+                            ? Padding(
                                 padding: EdgeInsets.all(8),
                                 child: Text(
-                                  'No subjects yet. Add them under Academics.',
+                                  tr('No subjects yet. Add them under Academics.'),
                                   style: TextStyle(color: AppColors.muted),
                                 ),
                               )
@@ -593,14 +594,14 @@ class _ShareScreenState extends State<ShareScreen> {
                               _topicId = null;
                             });
                           },
-                          child: const Text('Skip, put it in the general feed'),
+                          child: Text(tr('Skip, put it in the general feed')),
                         ),
                       ),
                       if (_error != null)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: Text(_error!,
-                              style: const TextStyle(color: AppColors.error)),
+                              style: TextStyle(color: AppColors.error)),
                         ),
                     ],
                   ),
@@ -609,8 +610,8 @@ class _ShareScreenState extends State<ShareScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
                   child: AppButton(
                     label: _busy
-                        ? 'Sharing…'
-                        : 'Share with ${t.members} members',
+                        ? tr('Sharing…')
+                        : tr('Share with {0} members', {'0': t.members}),
                     onPressed: _busy ? null : _share,
                   ),
                 ),
